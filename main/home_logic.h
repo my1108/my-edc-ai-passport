@@ -239,7 +239,9 @@ typedef struct {
 // Home:  UP -> Apps tray, OK -> Setup, DOWN -> sync now.
 // Apps:  UP / DOWN -> move the selection (clamped, no wrap), OK -> open the
 //        selected app, OK long press -> Home.
-// App:   OK long press -> Apps tray; every other click goes to the app.
+// App:   OK long press -> Apps tray (an app may first use it to go back one
+//        level inside itself, see home_apps.h); every other click, and a long
+//        press of UP or DOWN, goes to the app.
 // Setup: UP / DOWN -> previous / next QR card, OK (click or long) -> Home.
 home_nav_result_t home_nav_handle(home_page_t page, home_key_t key, home_key_ev_t ev);
 

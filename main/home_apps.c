@@ -2,7 +2,9 @@
 #include "home_apps.h"
 
 #include "home_ui.h"
+#include "sdkconfig.h"
 #include "spot_net.h"
+#include "travel_app.h"
 
 static void spotify_key(home_key_t key, home_key_ev_t ev) {
     spot_cmd_t cmd = home_spotify_key(key, ev);
@@ -10,6 +12,18 @@ static void spotify_key(home_key_t key, home_key_ev_t ev) {
 }
 
 const home_app_t HOME_APPS[] = {
+    {
+        .name = "Travel",
+        .icon = LV_SYMBOL_GPS,
+        .subtitle = "Itinerary: now and next",
+        .build = travel_app_build,
+        .refresh = travel_app_refresh,
+        .destroy = travel_app_destroy,
+        // No services to start or stop: the itinerary is read from RAM.
+        .set_active = NULL,
+        .key = travel_app_key,
+        .back = travel_app_back,
+    },
     {
         .name = "Spotify",
         .icon = LV_SYMBOL_AUDIO,
@@ -24,6 +38,14 @@ const home_app_t HOME_APPS[] = {
 };
 
 const int HOME_APP_COUNT = (int)(sizeof(HOME_APPS) / sizeof(HOME_APPS[0]));
+
+// Travel is entry 0. With CONFIG_TRAVEL_OPEN_AT_BOOT the device wakes straight
+// into its Now screen; hold OK twice to reach the home screen.
+#ifdef CONFIG_TRAVEL_OPEN_AT_BOOT
+const int HOME_APP_AT_BOOT = 0;
+#else
+const int HOME_APP_AT_BOOT = -1;
+#endif
 
 _Static_assert(sizeof(HOME_APPS) / sizeof(HOME_APPS[0]) <= HOME_APPS_MAX,
                "more apps than the tray screen has rows");

@@ -4,7 +4,9 @@
 
 # 主屏应用
 
-主屏应用把 AI Passport 变成一个桌面时钟：在一块竖屏上显示联网校时的时钟、本地天气、电量和 Wi-Fi 状态。开机后直接进入主屏，取代基线的硬件测试菜单。
+主屏应用把 AI Passport 变成一个桌面时钟：在一块竖屏上显示联网校时的时钟、本地天气、电量和 Wi-Fi 状态。它取代了基线的硬件测试菜单。
+
+默认情况下，设备开机后进入 [Travel](travel.zh_CN.md) 应用的 Now 页面（`CONFIG_TRAVEL_OPEN_AT_BOOT`）；在那里长按 `OK` 回到应用列表，再长按一次回到本主屏。关闭该选项后，设备开机直接进入主屏。
 
 ## 界面与按键
 
@@ -17,16 +19,17 @@
 | 同步行 | `Time synced today • HH:MM`、`Syncing time...`，或橙色的 `Sync failed • retrying in 1 min` |
 | 按键提示 | `UP` Apps、`OK` Setup、`DOWN` Sync now |
 
-按 `UP` 打开 **Apps** 应用列表。用 `UP` 和 `DOWN` 选择应用（选中项停在第一项和最后一项，不会循环），按 `OK` 打开。长按 `OK` 总是返回上一级：从应用回到列表，从列表回到主屏。列表只显示已安装的应用，目前只有 [Spotify 正在播放](spotify.zh_CN.md)。按 `OK` 打开 [Setup](#用手机设置)，用手机设置 Wi-Fi 和 Spotify。
+按 `UP` 打开 **Apps** 应用列表。用 `UP` 和 `DOWN` 选择应用（选中项停在第一项和最后一项，不会循环），按 `OK` 打开。长按 `OK` 总是返回上一级：从应用回到列表，从列表回到主屏。列表只显示已安装的应用，目前有 [Travel](travel.zh_CN.md) 和 [Spotify 正在播放](spotify.zh_CN.md)。Travel 自身有多个页面，因此在其中长按 `OK` 会先返回应用内的上一页。按 `OK` 打开 [Setup](#用手机设置)，用手机设置 Wi-Fi 和 Spotify。
 
 | 位置 | `UP` | `DOWN` | 短按 `OK` | 长按 `OK` |
 | --- | --- | --- | --- | --- |
 | 主屏 | 应用列表 | 立即同步 | Setup | - |
 | 应用列表 | 上一项 | 下一项 | 打开应用 | 主屏 |
 | Spotify | 上一首 | 下一首 | 播放 / 暂停 | 应用列表 |
+| Travel | 见[其按键说明](travel.zh_CN.md#界面与按键) | | | 先返回上一页，再到应用列表 |
 | Setup | 上一张二维码卡片 | 下一张二维码卡片 | 主屏 | 主屏 |
 
-应用的界面只在应用打开期间存在。打开时创建界面；离开时先停止应用的服务（Spotify 停止轮询），再删除界面，因此同一时间只有一个应用占用 LVGL 内存。添加应用只需在 `main/home_apps.c` 的 `HOME_APPS` 中加一项：名称、图标、副标题，以及创建、刷新、销毁、启停和按键回调。列表最多容纳三个应用（`HOME_APPS_MAX`）。
+应用的界面只在应用打开期间存在。打开时创建界面；离开时先停止应用的服务（Spotify 停止轮询），再删除界面，因此同一时间只有一个应用占用 LVGL 内存。添加应用只需在 `main/home_apps.c` 的 `HOME_APPS` 中加一项：名称、图标、副标题，以及创建、刷新、销毁、启停和按键回调，多页面的应用还可提供可选的返回回调。列表最多容纳三个应用（`HOME_APPS_MAX`）。
 
 30 秒内没有按键时屏幕进入休眠（关闭背光）。按任意键唤醒；这次按键只负责唤醒屏幕，不会打开页面或开始同步。屏幕休眠期间，时钟、Wi-Fi 和天气仍在后台运行。
 
@@ -50,7 +53,7 @@
 在主屏按 `OK` 打开 **Setup**。如果没有保存 Wi-Fi，开机时也会自动打开。Setup 打开期间：
 
 - 设备开启名为 `AI-Passport-XXXX` 的设置热点（XXXX 为 MAC 的最后四位十六进制数），每次打开都使用新的随机密码；
-- 在热点上的 `http://192.168.4.1/`，以及设备联网后在家庭网络中的设备地址上，提供 Wi-Fi 和 Spotify 设置网页；
+- 在热点上的 `http://192.168.4.1/`，以及设备联网后在家庭网络中的设备地址上，提供 Wi-Fi、Spotify 和[旅行行程](travel.zh_CN.md#加载行程)的设置网页；
 - 屏幕保持常亮并显示二维码。`UP` 和 `DOWN` 切换卡片，`OK` 关闭 Setup。
 
 | 卡片 | 二维码 | 用途 |
@@ -103,5 +106,6 @@ status
 | `main/home_logic.c`、`main/home_json.c` | 纯逻辑，由 `tests/test_home_logic.c` 和 `tests/test_home_json.c` 覆盖 |
 | `main/home_layout.h` | 屏幕几何参数及编译期重叠检查 |
 | `main/spot_*.c` | Spotify 页面，参见 [Spotify 正在播放](spotify.zh_CN.md#代码结构) |
+| `main/travel_*.c` | Travel 行程，参见 [FoloTravel 行程](travel.zh_CN.md#代码结构) |
 | `main/setup_portal.c`、`main/setup_page.html` | 设置热点和网页 |
 | `main/setup_logic.c` | 设置相关纯逻辑（PKCE、URL/表单解析、二维码文本），由 `tests/test_setup_logic.c` 覆盖 |

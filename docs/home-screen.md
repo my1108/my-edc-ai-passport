@@ -6,7 +6,12 @@
 
 The home screen turns AI Passport into a desk clock: a network-synced clock,
 the local weather, battery level, and Wi-Fi state on one portrait screen. It
-replaces the baseline hardware-test menu at startup.
+replaces the baseline hardware-test menu.
+
+By default the device starts in the [Travel](travel.md) app's Now screen
+(`CONFIG_TRAVEL_OPEN_AT_BOOT`); hold `OK` there to reach the Apps tray, and
+again to reach this home screen. With that option disabled, the device starts
+on the home screen.
 
 ## Screen and keys
 
@@ -23,7 +28,9 @@ replaces the baseline hardware-test menu at startup.
 selection stops at the first and last entry instead of wrapping) and open it
 with `OK`. Holding `OK` always goes back one level: from an app to the tray,
 and from the tray to the home screen. The tray lists only installed apps; today
-that is [Spotify Now Playing](spotify.md). `OK` opens
+those are [Travel](travel.md) and [Spotify Now Playing](spotify.md). Travel
+has several screens of its own, so holding `OK` there first goes back one
+screen inside the app. `OK` opens
 [Setup](#setup-from-a-phone), where a phone sets up Wi-Fi and Spotify.
 
 | Where | `UP` | `DOWN` | `OK` click | `OK` hold |
@@ -31,14 +38,16 @@ that is [Spotify Now Playing](spotify.md). `OK` opens
 | Home | Apps tray | Sync now | Setup | - |
 | Apps tray | Previous entry | Next entry | Open the app | Home |
 | Spotify | Previous track | Next track | Play / pause | Apps tray |
+| Travel | See [its keys](travel.md#screens-and-keys) | | | Back one screen, then Apps tray |
 | Setup | Previous QR card | Next QR card | Home | Home |
 
 An app's screen exists only while the app is open. Opening it builds the
 screen; leaving it first stops the app's services (Spotify stops polling) and
 then deletes the screen, so only one app uses LVGL memory at a time. Adding an
 app is one entry in `HOME_APPS` (`main/home_apps.c`): name, icon, subtitle, and
-the build, refresh, destroy, start/stop, and key hooks. The tray has room for
-three apps (`HOME_APPS_MAX`).
+the build, refresh, destroy, start/stop, and key hooks, plus an optional back
+hook for apps with more than one screen. The tray has room for three apps
+(`HOME_APPS_MAX`).
 
 After 30 seconds without a key press the screen sleeps (backlight off). Any
 key wakes it; that press only wakes the screen and does not open a page or
@@ -87,7 +96,8 @@ start-up when no Wi-Fi is saved. While Setup is open:
 
 - the board runs a setup hotspot named `AI-Passport-XXXX` (the last four hex
   digits of its MAC) with a new random password each time;
-- a web page for Wi-Fi and Spotify is served at `http://192.168.4.1/` on the
+- a web page for Wi-Fi, Spotify, and the [travel itinerary](travel.md#loading-a-trip)
+  is served at `http://192.168.4.1/` on the
   hotspot and, once the board is online, at its address on your home network;
 - the screen stays on and shows QR codes. `UP` and `DOWN` switch between
   cards, and `OK` closes Setup.
@@ -161,5 +171,6 @@ refresh interval.
 | `main/home_logic.c`, `main/home_json.c` | Pure logic covered by `tests/test_home_logic.c` and `tests/test_home_json.c` |
 | `main/home_layout.h` | Screen geometry with compile-time overlap checks |
 | `main/spot_*.c` | Spotify page; see [Spotify Now Playing](spotify.md#code-map) |
+| `main/travel_*.c` | Travel itinerary; see [FoloTravel Itinerary](travel.md#code-map) |
 | `main/setup_portal.c`, `main/setup_page.html` | Setup hotspot and web page |
 | `main/setup_logic.c` | Pure setup logic (PKCE, URL/form parsing, QR text), covered by `tests/test_setup_logic.c` |

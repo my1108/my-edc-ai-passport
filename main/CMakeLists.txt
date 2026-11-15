@@ -10,11 +10,20 @@ idf_component_register(
          "spot_json.c"
          "spot_logic.c"
          "spot_net.c"
+         "travel_time.c"
+         "travel_text.c"
+         "travel_json.c"
+         "travel_service.c"
+         "travel_nav.c"
+         "travel_sync.c"
+         "travel_storage.c"
+         "travel_app.c"
+         "travel_ui.c"
          "setup_logic.c"
          "setup_portal.c"
          "demo_radio.c"
     INCLUDE_DIRS "."
-    EMBED_TXTFILES "setup_page.html"
+    EMBED_TXTFILES "setup_page.html" "travel_sample_trip.json"
     REQUIRES bsp esp_event esp_hw_support esp_netif esp_timer esp_wifi nvs_flash
              esp_http_client esp-tls mbedtls lwip heap esp_driver_usb_serial_jtag vfs
              esp_http_server

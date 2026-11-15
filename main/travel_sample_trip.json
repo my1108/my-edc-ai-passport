@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "trip": {
+    "id": "hokkaido-2027",
+    "name": "Hokkaido 2027",
+    "timezone": "Asia/Tokyo",
+    "utc_offset_minutes": 540,
+    "start_date": "2027-01-06",
+    "end_date": "2027-01-12",
+    "home_currency": "AUD",
+    "destination_currency": "JPY"
+  },
+  "days": [
+    {
+      "date": "2027-01-06",
+      "primary_location": "Sapporo",
+      "locations": ["CTS Airport", "Sapporo"],
+      "activities": [
+        {
+          "id": "d1-flight", "type": "flight", "title": "Tokyo HND → Sapporo CTS",
+          "start_time": "11:30", "end_time": "13:05", "leave_by": "09:45",
+          "transport_type": "flight", "operator": "Japan Airlines", "service_number": "JL515",
+          "origin": "Tokyo Haneda (HND)", "destination": "New Chitose (CTS)",
+          "scheduled_departure": "11:30", "scheduled_arrival": "13:05",
+          "booking_reference": "FT7K2Q", "city": "Chitose",
+          "latitude": 42.7752, "longitude": 141.6923
+        },
+        {
+          "id": "d1-train", "type": "train", "title": "CTS Airport → Sapporo",
+          "start_time": "13:50", "end_time": "14:27",
+          "transport_type": "rapid train", "operator": "JR Hokkaido", "service_name": "Rapid Airport",
+          "origin": "New Chitose Airport Station", "destination": "Sapporo Station", "platform": "1",
+          "notes": "Runs every 12 minutes. IC card accepted."
+        },
+        {
+          "id": "d1-hotel", "type": "hotel", "title": "Check in", "start_time": "15:00",
+          "location_name": "Ekimae Hotel Sapporo", "address": "Kita 4 Nishi 3, Chuo-ku, Sapporo",
+          "city": "Sapporo", "booking_reference": "HTL-88213",
+          "latitude": 43.0669, "longitude": 141.3507
+        },
+        {
+          "id": "d1-odori", "type": "sightseeing", "title": "Odori Park & TV Tower",
+          "start_time": "16:30", "end_time": "18:00", "location_name": "Odori Park", "city": "Sapporo",
+          "latitude": 43.0606, "longitude": 141.3545
+        },
+        {
+          "id": "d1-dinner", "type": "food", "title": "Dinner: soup curry",
+          "start_time": "18:30", "end_time": "19:45", "location_name": "Susukino", "city": "Sapporo"
+        }
+      ]
+    },
+    {
+      "date": "2027-01-07",
+      "primary_location": "Sapporo",
+      "activities": [
+        { "id": "d2-breakfast", "type": "food", "title": "Breakfast", "start_time": "08:00", "location_name": "Hotel" },
+        {
+          "id": "d2-shrine", "type": "sightseeing", "title": "Hokkaido Shrine",
+          "start_time": "09:30", "end_time": "11:00", "location_name": "Maruyama Park",
+          "address": "474 Miyagaoka, Chuo-ku, Sapporo", "city": "Sapporo",
+          "notes": "Subway Tozai line to Maruyama Koen, then a 15 minute walk.",
+          "latitude": 43.0541, "longitude": 141.3077
+        },
+        {
+          "id": "d2-lunch", "type": "food", "title": "Lunch: Ramen Alley",
+          "start_time": "12:00", "end_time": "13:00", "location_name": "Ganso Ramen Yokocho", "city": "Sapporo"
+        },
+        {
+          "id": "d2-beer", "type": "sightseeing", "title": "Sapporo Beer Museum",
+          "start_time": "14:00", "end_time": "15:30", "location_name": "Sapporo Beer Museum",
+          "address": "Kita 7 Higashi 9, Higashi-ku, Sapporo", "city": "Sapporo",
+          "booking_reference": "SBM-4471", "notes": "Premium tour, meet at the ticket desk 10 minutes early."
+        },
+        { "id": "d2-free", "type": "free_time", "title": "Free time", "start_time": "15:30", "end_time": "17:30" },
+        {
+          "id": "d2-shop", "type": "shopping", "title": "Tanukikoji arcade",
+          "start_time": "17:30", "end_time": "18:45", "location_name": "Tanukikoji Shopping Street", "city": "Sapporo"
+        },
+        {
+          "id": "d2-moiwa", "type": "event", "title": "Mt. Moiwa night view",
+          "start_time": "19:30", "end_time": "21:00", "leave_by": "18:50", "status": "changed",
+          "location_name": "Mt. Moiwa Ropeway", "city": "Sapporo",
+          "notes": "Moved from 19:00. Last ropeway down is 21:30.",
+          "latitude": 43.0227, "longitude": 141.3225
+        }
+      ]
+    },
+    {
+      "date": "2027-01-08",
+      "primary_location": "Otaru",
+      "locations": ["Sapporo", "Otaru"],
+      "activities": [
+        { "id": "d3-breakfast", "type": "food", "title": "Breakfast", "start_time": "08:00", "end_time": "08:40" },
+        {
+          "id": "d3-train-out", "type": "train", "title": "JR Sapporo → Otaru",
+          "start_time": "09:32", "end_time": "10:05", "leave_by": "08:55",
+          "transport_type": "rapid train", "operator": "JR Hokkaido", "service_name": "Rapid Airport",
+          "origin": "Sapporo Station", "destination": "Otaru Station", "platform": "5",
+          "scheduled_departure": "09:32", "scheduled_arrival": "10:05",
+          "notes": "Sit on the right-hand side for the sea view."
+        },
+        {
+          "id": "d3-canal", "type": "sightseeing", "title": "Otaru Canal",
+          "start_time": "10:30", "end_time": "12:00", "location_name": "Otaru Canal",
+          "address": "Minatomachi, Otaru, Hokkaido", "city": "Otaru",
+          "notes": "Walk along canal and visit nearby warehouses.",
+          "latitude": 43.1990, "longitude": 141.0040
+        },
+        {
+          "id": "d3-lunch", "type": "food", "title": "Lunch: Sankaku Market",
+          "start_time": "12:10", "end_time": "13:15", "location_name": "Sankaku Market", "city": "Otaru"
+        },
+        {
+          "id": "d3-musicbox", "type": "sightseeing", "title": "Music Box Museum",
+          "start_time": "13:30", "end_time": "14:20", "location_name": "Otaru Music Box Museum", "city": "Otaru"
+        },
+        {
+          "id": "d3-cafe", "type": "food", "title": "Cheesecake cafe",
+          "start_time": "14:25", "end_time": "14:55", "status": "cancelled", "city": "Otaru",
+          "notes": "Closed for a private event."
+        },
+        {
+          "id": "d3-sakaimachi", "type": "shopping", "title": "Sakaimachi Street",
+          "start_time": "15:00", "end_time": "17:00", "location_name": "Sakaimachi Street", "city": "Otaru",
+          "latitude": 43.1925, "longitude": 141.0079
+        },
+        {
+          "id": "d3-dinner", "type": "food", "title": "Dinner",
+          "start_time": "18:00", "end_time": "19:30", "location_name": "Otaru Sushi",
+          "address": "Sushiya-dori, Otaru", "city": "Otaru", "booking_reference": "OS-0108-1800"
+        },
+        {
+          "id": "d3-train-back", "type": "train", "title": "Train to Sapporo",
+          "start_time": "20:15", "end_time": "20:50", "leave_by": "19:55",
+          "operator": "JR Hokkaido", "origin": "Otaru Station", "destination": "Sapporo Station"
+        }
+      ]
+    },
+    {
+      "date": "2027-01-09",
+      "primary_location": "Toyako",
+      "locations": ["Sapporo", "Toyako"],
+      "activities": [
+        { "id": "d4-checkout", "type": "hotel", "title": "Check out", "start_time": "09:00", "location_name": "Ekimae Hotel Sapporo" },
+        {
+          "id": "d4-train", "type": "train", "title": "Sapporo → Toya",
+          "start_time": "10:01", "end_time": "11:53", "leave_by": "09:25",
+          "transport_type": "limited express", "operator": "JR Hokkaido",
+          "service_name": "Hokuto", "service_number": "8",
+          "origin": "Sapporo Station", "destination": "Toya Station", "platform": "5",
+          "scheduled_departure": "10:01", "scheduled_arrival": "11:53",
+          "reservation_reference": "R-5521-0109", "notes": "Car 4, seats 7A and 7B."
+        },
+        {
+          "id": "d4-bus", "type": "bus", "title": "Bus to Toyako Onsen",
+          "start_time": "12:10", "end_time": "12:30", "operator": "Donan Bus",
+          "origin": "Toya Station", "destination": "Toyako Onsen Bus Terminal"
+        },
+        { "id": "d4-lunch", "type": "food", "title": "Lunch by the lake", "start_time": "12:45", "end_time": "13:45", "city": "Toyako" },
+        {
+          "id": "d4-checkin", "type": "hotel", "title": "Check in", "start_time": "15:00",
+          "location_name": "Lakeside Ryokan Toya", "address": "Toyako Onsen, Toyako-cho, Abuta",
+          "city": "Toyako", "booking_reference": "RYK-20270109-17",
+          "latitude": 42.5656, "longitude": 140.8193
+        },
+        { "id": "d4-walk", "type": "walking", "title": "Lakeside walk", "start_time": "15:30", "end_time": "17:00", "city": "Toyako" },
+        { "id": "d4-dinner", "type": "food", "title": "Kaiseki dinner", "start_time": "18:30", "end_time": "20:00", "location_name": "Lakeside Ryokan Toya" },
+        { "id": "d4-onsen", "type": "other", "title": "Onsen", "start_time": "20:30" },
+        { "id": "d4-gifts", "type": "shopping", "title": "Buy omiyage", "notes": "No fixed time. Any shop near the bus terminal." }
+      ]
+    },
+    {
+      "date": "2027-01-10",
+      "primary_location": "Hakodate",
+      "locations": ["Toyako", "Hakodate"],
+      "activities": [
+        { "id": "act-001", "type": "hotel", "title": "Check out", "start_time": "09:00", "location_name": "Hotel" },
+        {
+          "id": "act-002", "type": "train", "title": "Toya → Hakodate",
+          "start_time": "10:17", "end_time": "12:08", "departure_time": "10:17", "leave_by": "09:40",
+          "transport_type": "limited express", "operator": "JR Hokkaido",
+          "service_name": "Hokuto", "service_number": "10",
+          "origin": "Toya Station", "destination": "Hakodate Station", "platform": "2",
+          "scheduled_departure": "10:17", "scheduled_arrival": "12:08",
+          "reservation_reference": "R-5521-0110", "notes": "Reserved seat"
+        },
+        {
+          "id": "d5-lunch", "type": "food", "title": "Lunch: Morning Market",
+          "start_time": "12:30", "end_time": "13:30", "location_name": "Hakodate Morning Market", "city": "Hakodate"
+        },
+        {
+          "id": "d5-checkin", "type": "hotel", "title": "Check in", "start_time": "15:00",
+          "location_name": "Bay Hotel Hakodate", "address": "Toyokawa-cho, Hakodate", "city": "Hakodate",
+          "booking_reference": "BHH-551902"
+        },
+        {
+          "id": "d5-goryokaku", "type": "sightseeing", "title": "Goryokaku Tower",
+          "start_time": "15:45", "end_time": "17:15", "location_name": "Goryokaku Tower", "city": "Hakodate",
+          "latitude": 41.7948, "longitude": 140.7541
+        },
+        {
+          "id": "d5-nightview", "type": "sightseeing", "title": "Mt. Hakodate night view",
+          "start_time": "18:00", "end_time": "19:30", "leave_by": "17:30",
+          "location_name": "Mt. Hakodate Ropeway", "city": "Hakodate",
+          "notes": "Dress warmly; the summit is windy.",
+          "latitude": 41.7594, "longitude": 140.7044
+        },
+        { "id": "d5-dinner", "type": "food", "title": "Dinner: Daimon Yokocho", "start_time": "20:00", "end_time": "21:30", "city": "Hakodate" }
+      ]
+    },
+    {
+      "date": "2027-01-11",
+      "primary_location": "Hakodate",
+      "activities": [
+        { "id": "d6-breakfast", "type": "food", "title": "Breakfast: seafood bowl", "start_time": "07:30", "end_time": "08:30", "location_name": "Hakodate Morning Market" },
+        {
+          "id": "d6-motomachi", "type": "sightseeing", "title": "Motomachi & Hachiman-zaka",
+          "start_time": "09:30", "end_time": "11:30", "location_name": "Motomachi", "city": "Hakodate"
+        },
+        {
+          "id": "d6-warehouse", "type": "shopping", "title": "Red Brick Warehouses",
+          "start_time": "11:45", "end_time": "13:00", "location_name": "Kanemori Red Brick Warehouse", "city": "Hakodate"
+        },
+        { "id": "d6-lunch", "type": "food", "title": "Lunch", "start_time": "13:00", "end_time": "14:00" },
+        { "id": "d6-free", "type": "free_time", "title": "Free time", "start_time": "14:00", "end_time": "16:30" },
+        {
+          "id": "d6-onsen", "type": "other", "title": "Yunokawa Onsen",
+          "start_time": "17:00", "end_time": "18:30", "leave_by": "16:35", "location_name": "Yunokawa Onsen", "city": "Hakodate"
+        },
+        { "id": "d6-dinner", "type": "food", "title": "Dinner", "start_time": "19:30", "end_time": "21:00" },
+        {
+          "id": "d6-nightwalk", "type": "walking", "title": "Bay area night walk",
+          "start_time": "23:15", "end_time": "00:20", "notes": "Ends after midnight."
+        }
+      ]
+    },
+    {
+      "date": "2027-01-12",
+      "primary_location": "Osaka",
+      "locations": ["Hakodate Airport", "Osaka"],
+      "activities": [
+        { "id": "d7-checkout", "type": "hotel", "title": "Check out", "start_time": "08:30", "location_name": "Bay Hotel Hakodate" },
+        {
+          "id": "d7-bus", "type": "bus", "title": "Airport shuttle bus",
+          "start_time": "09:10", "end_time": "09:40", "leave_by": "08:55",
+          "origin": "Hakodate Station", "destination": "Hakodate Airport", "platform": "Stop 11"
+        },
+        {
+          "id": "d7-flight", "type": "flight", "title": "Hakodate HKD → Osaka ITM",
+          "start_time": "11:05", "end_time": "12:55",
+          "transport_type": "flight", "operator": "ANA", "service_number": "NH746",
+          "origin": "Hakodate Airport (HKD)", "destination": "Osaka Itami (ITM)",
+          "scheduled_departure": "11:05", "scheduled_arrival": "12:55",
+          "booking_reference": "6XPL2M", "notes": "Bag drop closes 20 minutes before departure.",
+          "latitude": 41.7700, "longitude": 140.8220
+        },
+        {
+          "id": "d7-limo", "type": "bus", "title": "Limousine bus to Umeda",
+          "start_time": "13:20", "end_time": "13:50", "origin": "Osaka Itami (ITM)", "destination": "Osaka Umeda"
+        },
+        {
+          "id": "d7-checkin", "type": "hotel", "title": "Check in", "start_time": "15:00",
+          "location_name": "Umeda Garden Hotel", "city": "Osaka", "booking_reference": "UGH-730118"
+        },
+        { "id": "d7-dinner", "type": "food", "title": "Dinner: Dotonbori", "start_time": "18:30", "city": "Osaka" }
+      ]
+    }
+  ]
+}

@@ -57,6 +57,11 @@ run_static_checks() {
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
         tests/test_setup_logic.c main/setup_logic.c -o "${test_dir}/test_setup_logic"
     "${test_dir}/test_setup_logic"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_travel.c main/travel_time.c main/travel_text.c main/travel_json.c \
+        main/travel_service.c main/travel_nav.c main/travel_sync.c \
+        -o "${test_dir}/test_travel"
+    "${test_dir}/test_travel"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Icomponents/bsp/src \
         tests/test_bsp_display_rounding.c components/bsp/src/bsp_display_rounding.c \
         -o "${test_dir}/test_bsp_display_rounding"

@@ -6,7 +6,10 @@
 //
 // Lifecycle (main.c drives it, the UI parts run under bsp_lvgl_lock()):
 //   open:  build(screen) -> screen shown -> set_active(true while the screen is lit)
-//   keys:  key() for every click (OK long press is taken: it returns to the tray)
+//   keys:  key() for every click, and for a long press of UP or DOWN.
+//          OK long press means "back": back(), when the app has one, may use it
+//          to go up one level inside the app (return true); otherwise, or when
+//          it returns false, the app closes and the tray is shown.
 //   sleep: set_active(false) when the screen sleeps, set_active(true) on wake
 //   close: set_active(false) -> another screen shown -> destroy() -> screen deleted
 // set_active(false) must stop every task, timer, and network poll that could
@@ -30,8 +33,11 @@ typedef struct {
     void (*refresh)(int64_t now_us);           // LVGL task, every 250 ms while shown
     void (*destroy)(void);                     // LVGL lock held: forget widgets
     void (*set_active)(bool active);           // any task: start / stop services
-    void (*key)(home_key_t key, home_key_ev_t ev);  // input task: clicks
+    void (*key)(home_key_t key, home_key_ev_t ev);  // input task: clicks, UP/DOWN long presses
+    bool (*back)(void);                        // input task, optional: OK long press
 } home_app_t;
 
 extern const home_app_t HOME_APPS[];
 extern const int HOME_APP_COUNT;
+// Index of the app to open at start-up, or -1 to start on the home screen.
+extern const int HOME_APP_AT_BOOT;

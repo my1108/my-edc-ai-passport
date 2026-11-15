@@ -5,6 +5,9 @@
 //   Apps tray   UP / DOWN = move (clamped), OK = open, hold OK = back to Home
 //   An app      its own keys (home_apps.c); hold OK = back to the tray.
 //               Spotify: UP = previous, DOWN = next, OK = play/pause.
+//               Travel: see travel_nav.h; hold OK goes back one screen inside
+//               the app first, and to the tray from its Now screen. Travel
+//               opens at start-up with CONFIG_TRAVEL_OPEN_AT_BOOT.
 //               An app's screen exists only while it is open (home_apps.h).
 //   Setup       UP / DOWN = previous / next QR card, OK = back to Home.
 //               Opening Setup starts the setup hotspot and web page
@@ -47,6 +50,7 @@
 #include "lvgl.h"
 #include "setup_portal.h"
 #include "spot_net.h"
+#include "travel_app.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "main";
@@ -193,6 +197,11 @@ static void process_input(const input_event_t *input) {
         home_ui_setup_step(r.setup_step);
         bsp_lvgl_unlock();
     }
+    if (r.page_changed && s_page == HOME_PAGE_APP) {
+        // Hold OK inside an app: let it go back one of its own screens first.
+        const home_app_t *app = open_app();
+        if (app && app->back && app->back()) r.page_changed = false;
+    }
     if (r.page_changed) go_to_page(r.page);
 }
 
@@ -325,6 +334,9 @@ void app_main(void) {
     bool need_setup = settings.ssid[0] == '\0';
     memset(&settings, 0, sizeof(settings));
 
+    // The itinerary comes from flash: no Wi-Fi, Bluetooth, or phone needed.
+    travel_app_init();
+
     if (bsp_display_init() != ESP_OK || !bsp_lvgl_init()) {
         ESP_LOGE(TAG, "display/LVGL init failed (MOSI=%d SCLK=%d CS=%d DC=%d BL=%d)",
                  BSP_LCD_MOSI, BSP_LCD_SCLK, BSP_LCD_CS, BSP_LCD_DC, BSP_LCD_BL);
@@ -344,12 +356,23 @@ void app_main(void) {
         bsp_lvgl_unlock();
     }
     // First start (no Wi-Fi saved): go straight to the phone setup page.
-    if (need_setup) go_to_page(HOME_PAGE_SETUP);
+    // Otherwise wake into the configured app (the travel Now screen).
+    if (need_setup) {
+        go_to_page(HOME_PAGE_SETUP);
+    } else if (HOME_APP_AT_BOOT >= 0 && HOME_APP_AT_BOOT < HOME_APP_COUNT) {
+        s_tray_sel = HOME_APP_AT_BOOT;
+        if (bsp_lvgl_lock(500)) {
+            home_ui_tray_select(s_tray_sel);
+            bsp_lvgl_unlock();
+        }
+        go_to_page(HOME_PAGE_APP);
+    }
     bsp_display_backlight(BACKLIGHT_ON);
 
     s_input_queue = xQueueCreate(INPUT_QUEUE_DEPTH, sizeof(input_event_t));
     if (!s_input_queue ||
-        xTaskCreate(input_task, "home_input", 3072, NULL, 5, NULL) != pdPASS) {
+        // 4 KB: the travel screens are built and redrawn in this task.
+        xTaskCreate(input_task, "home_input", 4096, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "input task creation failed; keys disabled");
     } else if ((err = bsp_button_init(on_key, NULL)) != ESP_OK) {
         ESP_LOGE(TAG, "button init failed: %s", esp_err_to_name(err));
