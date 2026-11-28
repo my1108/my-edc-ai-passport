@@ -21,6 +21,8 @@ idf_component_register(
          "travel_ui.c"
          "usage_json.c"
          "usage_net.c"
+         "usage_app.c"
+         "usage_ui.c"
          "setup_logic.c"
          "setup_portal.c"
          "demo_radio.c"
