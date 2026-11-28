@@ -5,6 +5,8 @@
 //   - a WPA2 hotspot "AI-Passport-XXXX" with a fresh random password (shown
 //     on the screen as a QR code) serves the page at http://192.168.4.1/;
 //   - the same page is reachable on the home network at the board's IP.
+// The page also uploads a trip.json for the Travel app (and can load the
+// stored one back for editing); see docs/travel.md.
 // The page saves Wi-Fi credentials and links Spotify (PKCE; the board keeps
 // the verifier and trades the code itself). API calls need a per-session
 // token that only same-origin scripts can read, which blocks other web pages

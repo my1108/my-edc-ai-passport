@@ -15,6 +15,7 @@ section{background:var(--card);border-radius:14px;padding:16px;margin-bottom:16p
 label{display:block;color:var(--muted);font-size:14px;margin:10px 0 4px}
 input,select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0b0e12;color:var(--text);font:inherit}
 textarea{min-height:84px;resize:vertical;word-break:break-all}
+textarea.json{font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;word-break:normal;white-space:pre;overflow:auto}
 button,.btn{display:inline-block;width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#06130c;font:inherit;font-weight:600;text-align:center;text-decoration:none;cursor:pointer}
 button.secondary{background:#232a34;color:var(--text)}
 .spot{background:var(--spot)}
@@ -30,6 +31,18 @@ code{background:#0b0e12;padding:1px 5px;border-radius:5px}
 <body>
 <main>
 <h1>AI Passport setup</h1>
+
+<section>
+  <h2>Trip</h2>
+  <div class="state" id="tripState">Checking...</div>
+  <label for="tripFile">Choose a trip.json file</label>
+  <input id="tripFile" type="file" accept=".json,application/json,text/plain">
+  <label for="tripText">Or paste or edit the trip here</label>
+  <textarea id="tripText" class="json" rows="10" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+  <button id="tripBtn" type="button">Send trip to the board</button>
+  <button class="secondary" id="tripLoadBtn" type="button">Load the board's trip into the box</button>
+  <div class="msg" id="tripMsg"></div>
+</section>
 
 <section>
   <h2>Wi-Fi</h2>
@@ -104,6 +117,16 @@ function refresh() {
     $("forgetBtn").classList.toggle("hidden", sp.link === "none");
     if (sp.client_id && !$("cid").value) $("cid").value = sp.client_id;
 
+    var tr = s.trip;
+    tripMax = tr.max;
+    var tt = "No trip on the board yet";
+    if (tr.loaded) {
+      tt = tr.name + ": " + tr.days + " days, " + tr.activities + " activities";
+      tt += tr.synced > 0 ? ". Updated " + new Date(tr.synced * 1000).toLocaleString() : ". Update time unknown";
+    }
+    $("tripState").textContent = tt;
+    $("tripState").className = "state " + (tr.loaded ? "ok" : "warn");
+
     var need = "";
     if (!w.connected) {
       need = "Spotify login needs the board online. Connect it to Wi-Fi above first.";
@@ -119,6 +142,41 @@ function refresh() {
     $("wifiState").className = "state warn";
   });
 }
+
+var tripMax = 24576;
+
+$("tripFile").onchange = function () {
+  var f = this.files && this.files[0];
+  if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function () { $("tripText").value = rd.result; say("tripMsg", "File loaded. Check it, then send it."); };
+  rd.onerror = function () { say("tripMsg", "Could not read that file.", true); };
+  rd.readAsText(f);
+};
+
+$("tripBtn").onclick = function () {
+  var text = $("tripText").value.trim();
+  if (!text) { say("tripMsg", "Choose a file or paste a trip first.", true); return; }
+  try { JSON.parse(text); } catch (e) { say("tripMsg", "This is not valid JSON: " + e.message, true); return; }
+  var body = new Blob([text], { type: "application/json" });
+  if (body.size > tripMax) { say("tripMsg", "The trip is " + body.size + " bytes; the board accepts at most " + tripMax + ".", true); return; }
+  say("tripMsg", "Sending...");
+  fetch("/api/trip", { method: "POST", headers: { "X-Setup-Token": T, "Content-Type": "application/json" }, body: body })
+    .then(function (r) { return r.json(); })
+    .then(function (r) { say("tripMsg", r.message, !r.ok); refresh(); })
+    .catch(function () { say("tripMsg", "The board did not answer.", true); });
+};
+
+$("tripLoadBtn").onclick = function () {
+  say("tripMsg", "Loading...");
+  fetch("/api/trip", { headers: { "X-Setup-Token": T } }).then(function (r) {
+    if (!r.ok) throw new Error();
+    return r.text();
+  }).then(function (t) {
+    $("tripText").value = t;
+    say("tripMsg", "Loaded. Edit it, then send it back.");
+  }).catch(function () { say("tripMsg", "There is no trip on the board to load.", true); });
+};
 
 $("ssidList").onchange = function () { if (this.value) $("ssid").value = this.value; };
 

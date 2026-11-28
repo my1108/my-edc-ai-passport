@@ -374,8 +374,8 @@ home_nav_result_t home_nav_handle(home_page_t page, home_key_t key, home_key_ev_
     if (page == HOME_PAGE_APP) {
         if (key == HOME_KEY_OK && ev == HOME_KEY_EV_LONG) {
             r.page = HOME_PAGE_APPS;
-        } else if (ev == HOME_KEY_EV_CLICK) {
-            r.app_key = true;
+        } else {
+            r.app_key = true;   // clicks, and long presses of UP / DOWN
         }
     } else if (page == HOME_PAGE_APPS) {
         if (key == HOME_KEY_OK && ev == HOME_KEY_EV_LONG) {

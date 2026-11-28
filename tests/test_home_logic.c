@@ -267,7 +267,8 @@ static void test_navigation(void) {
     r = home_nav_handle(HOME_PAGE_APP, HOME_KEY_OK, HOME_KEY_EV_LONG);
     assert(r.page == HOME_PAGE_APPS && r.page_changed && !r.app_key);
     r = home_nav_handle(HOME_PAGE_APP, HOME_KEY_DOWN, HOME_KEY_EV_LONG);
-    assert(!r.app_key && !r.page_changed);
+    assert(r.app_key && !r.page_changed);          // long UP / DOWN belong to the app
+    assert(home_spotify_key(HOME_KEY_DOWN, HOME_KEY_EV_LONG) == SPOT_CMD_NONE);
     r = home_nav_handle(HOME_PAGE_APP, HOME_KEY_DOWN, HOME_KEY_EV_OTHER);
     assert(!r.app_key && !r.sync_now);
 

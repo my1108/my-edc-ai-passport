@@ -1059,3 +1059,7 @@ void home_ui_setup_step(int delta) {
 void home_ui_set_battery(int soc) {
     s_battery_soc = soc > 100 ? 100 : soc;
 }
+
+int home_ui_battery(void) {
+    return s_battery_soc;
+}

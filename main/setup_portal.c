@@ -2,6 +2,7 @@
 #include "setup_portal.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 
@@ -14,6 +15,8 @@
 #include "home_store.h"
 #include "lwip/inet.h"
 #include "spot_net.h"
+#include "travel_app.h"
+#include "travel_model.h"
 
 static const char *TAG = "setup";
 
@@ -161,7 +164,10 @@ static esp_err_t h_status(httpd_req_t *req) {
     home_store_load_spotify(cid, sizeof(cid), refresh, sizeof(refresh));
     wipe(refresh, sizeof(refresh));
 
-    char json[400] = "{\"wifi\":{\"ssid\":";
+    travel_summary_t trip;
+    travel_app_summary(&trip);
+
+    char json[640] = "{\"wifi\":{\"ssid\":";
     setup_json_str(json, sizeof(json), st.ssid);
     strlcat(json, ",\"connected\":", sizeof(json));
     strlcat(json, st.wifi_connected && st.ip[0] ? "true" : "false", sizeof(json));
@@ -173,7 +179,13 @@ static esp_err_t h_status(httpd_req_t *req) {
     setup_json_str(json, sizeof(json), sp.link == SPOT_LINK_OK ? "ok" : sp.link == SPOT_LINK_REVOKED ? "revoked" : "none");
     strlcat(json, ",\"client_id\":", sizeof(json));
     setup_json_str(json, sizeof(json), cid);  // not secret; prefills the form
-    strlcat(json, "}}", sizeof(json));
+    strlcat(json, "},\"trip\":{\"name\":", sizeof(json));
+    setup_json_str(json, sizeof(json), trip.name);
+    char tail[120];
+    snprintf(tail, sizeof(tail), ",\"loaded\":%s,\"days\":%d,\"activities\":%d,\"synced\":%lld,\"bytes\":%u,\"max\":%d}}",
+             trip.loaded ? "true" : "false", trip.days, trip.activities, (long long)trip.sync_epoch,
+             (unsigned)trip.bytes, TRAVEL_JSON_MAX);
+    strlcat(json, tail, sizeof(json));
     return send_json(req, json);
 }
 
@@ -291,6 +303,53 @@ static esp_err_t h_spot_clear(httpd_req_t *req) {
     return send_result(req, true, "Spotify login removed from the board");
 }
 
+// POST /api/trip: the body is a trip.json. The travel module validates it,
+// saves it, and shows it; a rejected document leaves the current trip alone.
+static esp_err_t h_trip_upload(httpd_req_t *req) {
+    if (!token_ok(req)) return forbid(req);
+    char msg[160];
+    size_t cap = 0;
+    if (req->content_len == 0 || req->content_len > TRAVEL_JSON_MAX) {
+        snprintf(msg, sizeof(msg), "The trip must be 1 to %d bytes", TRAVEL_JSON_MAX);
+        return send_result(req, false, msg);
+    }
+    char *buf = travel_app_upload_alloc(req->content_len, &cap);
+    if (!buf) return send_result(req, false, "The board is short of memory right now; try again");
+    size_t got = 0;
+    while (got < req->content_len) {
+        int n = httpd_req_recv(req, buf + got, req->content_len - got);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (n <= 0) {
+            free(buf);
+            return ESP_FAIL;   // the phone went away; nothing was changed
+        }
+        got += (size_t)n;
+    }
+    bool ok = travel_app_upload_commit(buf, got, cap, msg, sizeof(msg));   // frees buf
+    ESP_LOGI(TAG, "trip upload from the setup page: %s", msg);
+    set_event(ok ? "Trip updated" : "Trip upload rejected");
+    return send_result(req, ok, msg);
+}
+
+// GET /api/trip: the stored trip.json, so the page can load it for editing.
+static esp_err_t h_trip_download(httpd_req_t *req) {
+    if (!token_ok(req)) return forbid(req);
+    travel_summary_t trip;
+    travel_app_summary(&trip);
+    char *buf = trip.bytes ? malloc(trip.bytes) : NULL;
+    int len = buf ? travel_app_read_stored(buf, trip.bytes) : 0;
+    if (len <= 0) {
+        free(buf);
+        httpd_resp_set_status(req, "404 Not Found");
+        return send_result(req, false, "No trip is stored on the board");
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t r = httpd_resp_send(req, buf, len);
+    free(buf);
+    return r;
+}
+
 // ---------------------------------------------------------------------------
 // Start / stop
 // ---------------------------------------------------------------------------
@@ -322,7 +381,7 @@ esp_err_t setup_portal_start(setup_info_t *info) {
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 6144;          // scan list + JSON + waiting for Spotify
-    cfg.max_uri_handlers = 10;
+    cfg.max_uri_handlers = 12;
     cfg.max_open_sockets = 4;
     cfg.lru_purge_enable = true;
     cfg.recv_wait_timeout = 10;
@@ -343,6 +402,8 @@ esp_err_t setup_portal_start(setup_info_t *info) {
         { .uri = "/api/spotify/start", .method = HTTP_POST, .handler = h_spot_start },
         { .uri = "/api/spotify/finish", .method = HTTP_POST, .handler = h_spot_finish },
         { .uri = "/api/spotify/clear", .method = HTTP_POST, .handler = h_spot_clear },
+        { .uri = "/api/trip", .method = HTTP_POST, .handler = h_trip_upload },
+        { .uri = "/api/trip", .method = HTTP_GET, .handler = h_trip_download },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) httpd_register_uri_handler(s_server, &uris[i]);
     ESP_LOGI(TAG, "setup page on http://%s/ via hotspot %s", SETUP_AP_IP, info->ap_ssid);

@@ -18,6 +18,7 @@
 #include "home_store.h"
 #include "home_ui.h"
 #include "spot_net.h"
+#include "travel_app.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "home_console";
@@ -51,7 +52,8 @@ static void print_help(void) {
            "  spotify client <client ID>  save the Spotify app's client ID\n"
            "  spotify token <refresh>     save the refresh token from tools/spotify_auth.py\n"
            "  spotify clear               forget the Spotify link\n"
-           "  spotify                     show the Spotify link and playback state\n\n",
+           "  spotify                     show the Spotify link and playback state\n"
+           "  travel help                 itinerary commands (sample trip, test clock)\n\n",
            CONFIG_HOME_TZ_DEFAULT);
 }
 
@@ -145,6 +147,7 @@ static void print_spotify(void) {
 }
 
 static void handle_line(const char *line) {
+    if (travel_app_console(line)) return;   // "travel ..." (travel_app.c)
     home_cmd_t cmd;
     home_cmd_parse(line, &cmd);
     esp_err_t err = ESP_OK;

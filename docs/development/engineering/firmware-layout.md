@@ -21,6 +21,19 @@ The default partition table contains exactly:
 The default has no OTA slots. This is a starting point, not a restriction on
 user firmware.
 
+### Layout of this firmware
+
+This firmware uses a custom layout: the [FoloTravel itinerary](../../travel.md#persistent-storage)
+keeps its trip in a dedicated NVS partition taken from the end of the
+application partition. `partitions.csv` therefore contains:
+
+| Partition | Type/subtype | Offset | Size | Purpose |
+| --- | --- | ---: | ---: | --- |
+| `nvs` | data/NVS | `0x9000` | `0x6000` | ESP-IDF and application key-value storage |
+| `phy_init` | data/PHY | `0xF000` | `0x1000` | PHY initialization data |
+| `factory` | app/factory | `0x10000` | `0x7E0000` | The single application image |
+| `travel` | data/NVS | `0x7F0000` | `0x10000` | Itinerary: `trip.json`, last sync time, done marks |
+
 ## Custom layouts
 
 Users may edit `partitions.csv` to resize, move, add, or remove partitions for

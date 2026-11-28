@@ -45,6 +45,10 @@ void home_ui_set_awake(bool awake);
 // Safe from any task; the UI picks it up on its next refresh.
 void home_ui_set_battery(int soc);
 
+// The latest battery state of charge (0..100, or -1), for app screens that
+// draw their own status bar. Safe from any task.
+int home_ui_battery(void);
+
 // Setup page: the hotspot name/password to show (from setup_portal_start).
 // Call before showing HOME_PAGE_SETUP. Caller must hold bsp_lvgl_lock().
 void home_ui_setup_open(const setup_info_t *info);

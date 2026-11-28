@@ -1,3 +1,24 @@
+menu "FoloTravel Itinerary"
+
+    config TRAVEL_OPEN_AT_BOOT
+        bool "Open the travel Now screen at start-up"
+        default y
+        help
+            The device wakes straight into the itinerary's Now screen ("what
+            am I doing next?") instead of the clock and weather home screen.
+            Hold OK twice to reach the home screen. First-time Wi-Fi setup
+            still opens first when no Wi-Fi is saved.
+
+    config TRAVEL_SAMPLE_IF_EMPTY
+        bool "Load the built-in sample trip when no trip is stored"
+        default y
+        help
+            For development: a device without a synced trip gets the Hokkaido
+            sample (main/travel_sample_trip.json) saved as if it had been
+            synced. Disable it to show "NO TRIP LOADED" until a trip is sent.
+
+endmenu
+
 menu "AI Passport Home Screen"
 
     config HOME_TZ_DEFAULT
