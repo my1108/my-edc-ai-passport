@@ -19,11 +19,11 @@ When no Wi-Fi is saved, first-time Setup still opens first.
 
 | Screen | Shows |
 | --- | --- |
-| Now | Place and date, the trip's local time, then one of: `NOW` (activity in progress, time range, `Ends in`), `NEXT` (start time, `Leave by`, `Starts in` or `Free time`, `Then:`), `TODAY COMPLETE`, `NO PLANS TODAY`, `TRIP STARTS IN`, `TRIP COMPLETE`, `CLOCK NOT SET`, or `NO TRIP LOADED` |
+| Now | Local time and date in the status bar, then one of: `NOW` (activity in progress, time range, `Ends in`), `NEXT` (start time, `Leave in` / `Leave now` or `Starts in`), `Today complete`, `No plans today`, `<N> days` / `until <trip>`, `Trip complete`, `Clock not set`, or `No trip loaded` |
 | Menu | `Today`, `Tomorrow`, `Trip`, `Bookings` |
 | Today / Tomorrow / any day | That day's activities in time order. Finished ones are grey with a tick, the one in progress is green, cancelled ones are struck through, changed ones carry a warning sign |
-| Details | Every field the activity has; empty fields are left out |
-| Trip | One row per day with its places, for example `JAN 9  Sapporo > Toyako` |
+| Details | Actionable fields only: title, time range, status (when not upcoming), `Leave by`, `Where`, transport `Route` and `Service` (with platform), `Booking`, and `Notes` |
+| Trip | One row per day with its primary location, for example `JAN 9  Toyako` |
 | Bookings | Activities that carry a booking or reservation reference |
 
 | Where | `UP` | `DOWN` | `OK` click | `OK` hold | `UP` hold |
@@ -262,7 +262,7 @@ python tools/travel_push.py <PORT> main/travel_sample_trip.json
 | `travel` or `travel status` | Loaded trip, storage use, last sync, clock, and what is next |
 | `travel sample` | Load the built-in sample trip |
 | `travel clear` | Forget the trip |
-| `travel now 2027-01-08T14:26` | Pretend it is this time, in the trip's local time. The simulated clock keeps running, and `SIM` is shown on the Now screen |
+| `travel now 2027-01-08T14:26` | Pretend it is this time, in the trip's local time. The simulated clock keeps running, and an amber dot is shown in the status bar |
 | `travel now real` | Return to the real clock |
 | `travel begin <bytes>`, `travel data <base64>`, `travel commit`, `travel abort` | Send a document in pieces; `tools/travel_push.py` uses these |
 
@@ -288,14 +288,14 @@ On the device, with the sample trip and `travel now`:
 
 | Simulated time | Expected Now screen |
 | --- | --- |
-| `2026-12-01T09:00` | `TRIP STARTS IN 36 days` |
+| `2026-12-01T09:00` | `36 days` / `until Hokkaido 2027` |
 | `2027-01-08T07:13` | `NEXT` Breakfast, `Starts in 47 min` |
 | `2027-01-08T11:22` | `NOW` Otaru Canal, `10:30 - 12:00`, `Ends in 38 min` |
-| `2027-01-08T14:26` | `NEXT` Sakaimachi Street `15:00`, `Free time: 34 min`, `Then: 18:00 Dinner` |
-| `2027-01-10T09:24` | `NEXT` Toya → Hakodate `10:17`, `Leave by 09:40 • in 16 min`, `Starts in 53 min` |
-| `2027-01-08T21:30` | `TODAY COMPLETE`, 8 activities, tomorrow Sapporo > Toyako |
+| `2027-01-08T14:26` | `NEXT` Sakaimachi Street, `15:00`, `Starts in 34 min` |
+| `2027-01-10T09:24` | `NEXT` Toya → Hakodate, `10:17`, `Leave in 16 min` |
+| `2027-01-08T21:30` | `Today complete`, `Tomorrow 09:00 Check out` |
 | `2027-01-12T00:10` | `NOW` Bay area night walk, `Ends in 10 min` |
-| `2027-01-12T19:31` | `TRIP COMPLETE` |
+| `2027-01-12T19:31` | `Trip complete` |
 
 Then restart the device and check that the trip and a hand mark are still
 there, and that `travel clear` followed by a restart with

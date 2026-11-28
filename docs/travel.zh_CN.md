@@ -12,11 +12,11 @@ FoloTravel 把 AI Passport 变成随身旅行助手。第一个模块是行程�
 
 | 页面 | 内容 |
 | --- | --- |
-| Now | 地点和日期、行程当地时间，然后是以下之一：`NOW`（进行中的活动、时间段、`Ends in`）、`NEXT`（开始时间、`Leave by`、`Starts in` 或 `Free time`、`Then:`）、`TODAY COMPLETE`、`NO PLANS TODAY`、`TRIP STARTS IN`、`TRIP COMPLETE`、`CLOCK NOT SET` 或 `NO TRIP LOADED` |
+| Now | 状态栏显示行程当地时间与日期，主体显示以下之一：`NOW`（进行中的活动、时间段、`Ends in`）、`NEXT`（开始时间、`Leave in` / `Leave now` 或 `Starts in`）、`Today complete`、`No plans today`、`<N> days` / `until <trip>`、`Trip complete`、`Clock not set` 或 `No trip loaded` |
 | Menu | `Today`、`Tomorrow`、`Trip`、`Bookings` |
 | Today / Tomorrow / 任意一天 | 当天活动，按时间排序。已完成的显示为灰色并带对勾，进行中的为绿色，已取消的带删除线，有变更的带警告符号 |
-| Details | 该活动已有的全部字段；空字段不显示 |
-| Trip | 每天一行，带当天的地点，例如 `JAN 9  Sapporo > Toyako` |
+| Details | 仅显示现场操作所需字段：标题、时间段、状态（非普通即将开始时）、`Leave by`、`Where`、交通 `Route` 与合并站台的 `Service`、`Booking` 和 `Notes` |
+| Trip | 每天一行，仅显示主要地点，例如 `JAN 9  Toyako` |
 | Bookings | 带预订号或订座号的活动 |
 
 | 位置 | `UP` | `DOWN` | 短按 `OK` | 长按 `OK` | 长按 `UP` |
@@ -193,7 +193,7 @@ python tools/travel_push.py <PORT> main/travel_sample_trip.json
 | `travel` 或 `travel status` | 已加载的行程、存储用量、上次同步、时钟以及接下来的活动 |
 | `travel sample` | 加载内置示例行程 |
 | `travel clear` | 清除行程 |
-| `travel now 2027-01-08T14:26` | 假定当前为该时间（行程当地时间）。模拟时钟继续走动，Now 页面显示 `SIM` |
+| `travel now 2027-01-08T14:26` | 假定当前为该时间（行程当地时间）。模拟时钟继续走动，状态栏显示橙色圆点标记 |
 | `travel now real` | 回到真实时钟 |
 | `travel begin <bytes>`、`travel data <base64>`、`travel commit`、`travel abort` | 分片发送文档；`tools/travel_push.py` 使用这些命令 |
 
@@ -213,14 +213,14 @@ idf.py -p <PORT> flash monitor   # 保留已保存的设置和行程
 
 | 模拟时间 | 预期的 Now 页面 |
 | --- | --- |
-| `2026-12-01T09:00` | `TRIP STARTS IN 36 days` |
+| `2026-12-01T09:00` | `36 days` / `until Hokkaido 2027` |
 | `2027-01-08T07:13` | `NEXT` Breakfast，`Starts in 47 min` |
 | `2027-01-08T11:22` | `NOW` Otaru Canal，`10:30 - 12:00`，`Ends in 38 min` |
-| `2027-01-08T14:26` | `NEXT` Sakaimachi Street `15:00`，`Free time: 34 min`，`Then: 18:00 Dinner` |
-| `2027-01-10T09:24` | `NEXT` Toya → Hakodate `10:17`，`Leave by 09:40 • in 16 min`，`Starts in 53 min` |
-| `2027-01-08T21:30` | `TODAY COMPLETE`，8 个活动，明天 Sapporo > Toyako |
+| `2027-01-08T14:26` | `NEXT` Sakaimachi Street，`15:00`，`Starts in 34 min` |
+| `2027-01-10T09:24` | `NEXT` Toya → Hakodate，`10:17`，`Leave in 16 min` |
+| `2027-01-08T21:30` | `Today complete`，`Tomorrow 09:00 Check out` |
 | `2027-01-12T00:10` | `NOW` Bay area night walk，`Ends in 10 min` |
-| `2027-01-12T19:31` | `TRIP COMPLETE` |
+| `2027-01-12T19:31` | `Trip complete` |
 
 然后重启设备，确认行程和手动标记仍在；并确认在关闭 `CONFIG_TRAVEL_SAMPLE_IF_EMPTY` 的固件上执行 `travel clear` 后重启会显示 `NO TRIP LOADED`。
 

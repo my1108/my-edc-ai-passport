@@ -1,6 +1,7 @@
 // main/travel_ui.c - see travel_ui.h.
 #include "travel_ui.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -8,7 +9,6 @@
 #include "home_logic.h"
 #include "home_ui.h"
 #include "travel_app.h"
-#include "travel_json.h"
 #include "travel_text.h"
 #include "travel_time.h"
 
@@ -19,6 +19,7 @@
 #define C_MUTED    0x9AA4B2
 #define C_ACCENT   0x4CC38A
 #define C_WARN     0xF0A04B
+#define C_CARD     0x171C24
 #define C_SEL      0x1E2632
 #define C_HINT_BG  0x141921
 #define C_DIVIDER  0x232A34
@@ -26,37 +27,50 @@
 
 // Geometry. The status bar and the hint bar match the other screens
 // (home_layout.h); the body between them belongs to the current view.
-#define BODY_Y        (HOME_STATUS_H + 2)
-#define BODY_H        (HOME_HINTS_Y - BODY_Y)
-#define TEXT_X        HOME_GUTTER
-#define TEXT_W        (HOME_SCREEN_W - 2 * HOME_GUTTER)
+#define BODY_Y         (HOME_STATUS_H + 2)
+#define BODY_H         (HOME_HINTS_Y - BODY_Y)
+#define TEXT_X         HOME_GUTTER
+#define TEXT_W         (HOME_SCREEN_W - 2 * HOME_GUTTER)
 
-#define ROW_X         10
-#define ROW_W         216
-#define ROW_H         30
-#define ROW_PITCH     34
-#define ROW_Y0        4
-#define ROWS_VISIBLE  7
+// List screens (Day, Trip, Bookings): 6 rows with generous vertical padding.
+#define ROW_X          10
+#define ROW_W          216
+#define ROW_H          36
+#define ROW_PITCH      40
+#define ROW_Y0         4
+#define ROWS_VISIBLE   6
 
-// Now screen rows, relative to the body.
-#define NOW_RULE_Y    56
-#define NOW_TAG_Y     64
-#define NOW_TITLE_Y   88
-#define NOW_TIME_Y    140
-#define NOW_LINE_Y    176
-#define NOW_COUNT_Y   196
-#define NOW_THEN_Y    226
+// Menu screen: 4 large card rows, vertically centered in the body.
+#define MENU_ROW_X     12
+#define MENU_ROW_W     (HOME_SCREEN_W - 2 * MENU_ROW_X)
+#define MENU_ROW_H     48
+#define MENU_ROW_PITCH 56
+#define MENU_ROW_Y0    15
 
-#define SCROLL_STEP   48    // pixels per UP/DOWN press in Details and Settings
+// Now screen activity card, relative to the body (246 px tall).
+#define NOW_CARD_X     8
+#define NOW_CARD_Y     14
+#define NOW_CARD_W     (HOME_SCREEN_W - 2 * NOW_CARD_X)
+#define NOW_CARD_H     218
+#define NOW_TAG_Y      30
+#define NOW_TITLE_Y    68
+#define NOW_TIME_Y     136
+#define NOW_COUNT_Y    185
+
+#define SCROLL_STEP    48   // pixels per UP/DOWN press in Details
 
 _Static_assert(ROW_Y0 + (ROWS_VISIBLE - 1) * ROW_PITCH + ROW_H <= BODY_H, "list rows overlap the hint bar");
 _Static_assert(ROW_X + ROW_W + 8 <= HOME_SCREEN_W, "no room for the list scrollbar");
-_Static_assert(NOW_THEN_Y + 18 <= BODY_H, "Now screen overlaps the hint bar");
-_Static_assert(NOW_TITLE_Y + 2 * 24 <= NOW_TIME_Y + 2, "Now title overlaps the time");
+_Static_assert(MENU_ROW_Y0 + 3 * MENU_ROW_PITCH + MENU_ROW_H <= BODY_H, "menu rows overlap the hint bar");
+_Static_assert(NOW_TITLE_Y >= NOW_TAG_Y + 20 + 12, "Now title overlaps the badge");
+_Static_assert(NOW_TIME_Y >= NOW_TITLE_Y + 2 * 24 + 8, "Now time overlaps a 2-line title");
+_Static_assert(NOW_COUNT_Y >= NOW_TIME_Y + 34 + 8, "Now countdown overlaps the time");
+_Static_assert(NOW_COUNT_Y + 26 <= NOW_CARD_Y + NOW_CARD_H - 12, "Now countdown overflows the card");
+_Static_assert(NOW_CARD_Y + NOW_CARD_H + 8 <= BODY_H, "Now card overlaps the hint bar");
 
 typedef struct {
-    const char *abbr;     // badge text
-    const char *name;     // shown in Details
+    const char *abbr;   // badge and Details title-bar text
+    const char *name;   // fallback when an activity has no title or place
     uint32_t color;
 } type_look_t;
 
@@ -86,6 +100,7 @@ static const char *const MENU_NAMES[TRAVEL_MENU_COUNT] = {
 
 // Widgets that outlive a redraw. NULL while the app is closed.
 static lv_obj_t *s_title;
+static lv_obj_t *s_sim_dot;
 static lv_obj_t *s_battery;
 static lv_obj_t *s_body;
 static lv_obj_t *s_hint[3];
@@ -165,6 +180,16 @@ static void upper(char *s) {
     }
 }
 
+// "MON 10 JAN" for the status bar.
+static void fmt_status_date(char *out, size_t size, int32_t days) {
+    static const char *const DOW[7] = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
+    static const char *const MON[12] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+                                         "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
+    int m, d;
+    travel_civil_from_days(days, NULL, &m, &d);
+    travel_fmt(out, size, "%s %d %s", DOW[travel_weekday(days)], d, MON[m - 1]);
+}
+
 static void set_title(const char *raw) {
     set_label(s_title, &s_f14, raw);
 }
@@ -224,48 +249,28 @@ static void draw_battery(void) {
     }
 }
 
-// "08:12" when the sync was today, else "JAN 6 08:12".
-static void fmt_sync(char *out, size_t size, const travel_ctx_t *c) {
-    const travel_state_t *st = travel_app_state();
-    if (!st->trip.loaded) {
-        travel_fmt(out, size, "No trip loaded");
-        return;
-    }
-    if (st->meta.sync_epoch <= 0) {
-        travel_fmt(out, size, "Last sync: time unknown");
-        return;
-    }
-    int32_t date, minute, today = 0;
-    char d[12], hm[8];
-    travel_local_time(&st->trip, (int32_t)(st->meta.sync_epoch / 60), &date, &minute);
-    if (c->now_valid) travel_local_time(&st->trip, c->now, &today, NULL);
-    travel_fmt_date(d, sizeof(d), date);
-    travel_fmt_hm(hm, sizeof(hm), minute);
-    if (c->now_valid && today == date) {
-        travel_fmt(out, size, "Last sync: %s", hm);
-    } else {
-        travel_fmt(out, size, "Last sync: %s %s", d, hm);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Now
 // ---------------------------------------------------------------------------
 
-// A headline with a few lines of explanation, for every state without an
-// activity card. `big` (may be NULL) is one large line between the two.
-static void now_message(const char *headline, uint32_t color, const char *big, const char *lines) {
-    int32_t y = NOW_TAG_Y + 30;
-    text(s_body, &lv_font_montserrat_20, color, TEXT_X, NOW_TAG_Y + 2, TEXT_W, 1, headline);
-    if (big) {
-        text(s_body, &lv_font_montserrat_28, C_TEXT, TEXT_X, y, TEXT_W, 1, big);
-        y += 38;
+// A centered headline with at most one short line underneath.
+static void now_message(const char *headline, const lv_font_t *head_font, uint32_t color, const char *sub) {
+    int32_t head_h = lv_font_get_line_height(head_font) + 2;
+    int32_t y = sub && sub[0] ? (BODY_H - head_h - 46) / 2 : (BODY_H - head_h) / 2;
+    lv_obj_t *h = text(s_body, head_font, color, TEXT_X, y, TEXT_W, 1, headline);
+    lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
+    if (sub && sub[0]) {
+        lv_obj_t *s = text(s_body, &s_f14, C_MUTED, TEXT_X, y + head_h + 12, TEXT_W, 2, sub);
+        lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
     }
-    text(s_body, &s_f14, C_MUTED, TEXT_X, y, TEXT_W, 0, lines);
 }
 
-// "Tomorrow: Sapporo > Toyako\nFirst activity: 09:00 Check out"
-static void fmt_next_day(char *out, size_t size, const travel_trip_t *t, const travel_now_t *n) {
+// "Tomorrow 09:00 Check out" (or "JAN 11 07:30 Breakfast").
+static void fmt_next_activity(char *out, size_t size, const travel_trip_t *t, const travel_now_t *n) {
+    if (n->next_day < 0 || n->act < 0) {
+        out[0] = '\0';
+        return;
+    }
     const travel_day_t *d = &t->days[n->next_day];
     const travel_activity_t *a = &t->acts[n->act];
     char when[16], hm[8];
@@ -274,9 +279,12 @@ static void fmt_next_day(char *out, size_t size, const travel_trip_t *t, const t
     } else {
         travel_fmt_date(when, sizeof(when), d->date);
     }
-    travel_fmt_hm(hm, sizeof(hm), a->start_min);
-    const char *place = travel_str(t, d->route ? d->route : d->primary_location);
-    travel_fmt(out, size, "%s:%s%s\nFirst activity: %s\n%s", when, place[0] ? " " : "", place, hm, act_title(t, a));
+    if (a->start_min != TRAVEL_NO_MIN) {
+        travel_fmt_hm(hm, sizeof(hm), a->start_min);
+        travel_fmt(out, size, "%s %s %s", when, hm, act_title(t, a));
+    } else {
+        travel_fmt(out, size, "%s %s", when, act_title(t, a));
+    }
 }
 
 static void now_card(const travel_ctx_t *c, const travel_now_t *n) {
@@ -285,87 +293,65 @@ static void now_card(const travel_ctx_t *c, const travel_now_t *n) {
     bool active = n->state == TRAVEL_NOW_ACTIVE;
     char line[96], start[8], end[8], dur[16];
 
+    box(s_body, C_CARD, 14, NOW_CARD_X, NOW_CARD_Y, NOW_CARD_W, NOW_CARD_H);
+
+    // 1. Type badge + NOW/NEXT tag + optional changed symbol only.
     badge(s_body, a, TEXT_X, NOW_TAG_Y);
     text(s_body, &lv_font_montserrat_14, C_ACCENT, TEXT_X + 60, NOW_TAG_Y + 2, 0, 0, active ? "NOW" : "NEXT");
     if (travel_act_is_changed(t, n->act)) {
-        lv_obj_t *chip = text(s_body, &lv_font_montserrat_14, C_WARN, 0, 0, 0, 0, LV_SYMBOL_WARNING " CHANGED");
-        lv_obj_align(chip, LV_ALIGN_TOP_RIGHT, -TEXT_X, NOW_TAG_Y + 2);
+        lv_obj_t *warn = text(s_body, &lv_font_montserrat_14, C_WARN, 0, 0, 0, 0, LV_SYMBOL_WARNING);
+        lv_obj_align(warn, LV_ALIGN_TOP_RIGHT, -TEXT_X, NOW_TAG_Y + 2);
     }
+
+    // 2. Title, 20 pt, up to 2 lines.
     text(s_body, &s_f20, C_TEXT, TEXT_X, NOW_TITLE_Y, TEXT_W, 2, act_title(t, a));
 
+    // 3. Time, 28 pt: start time (NEXT) or "10:17 - 12:08" (NOW).
     travel_fmt_hm(start, sizeof(start), a->start_min);
     if (active && a->end_min != TRAVEL_NO_MIN) {
         travel_fmt_hm(end, sizeof(end), a->end_min);
         travel_fmt(line, sizeof(line), "%s - %s", start, end);
-        text(s_body, &lv_font_montserrat_20, C_TEXT, TEXT_X, NOW_TIME_Y + 4, TEXT_W, 1, line);
     } else {
-        text(s_body, &lv_font_montserrat_28, C_TEXT, TEXT_X, NOW_TIME_Y, TEXT_W, 1, start);
+        travel_fmt(line, sizeof(line), "%s", start);
     }
+    text(s_body, &lv_font_montserrat_28, C_TEXT, TEXT_X, NOW_TIME_Y, TEXT_W, 1, line);
 
-    // One supporting line: when to set off, or else where it is.
-    const char *place = travel_str(t, a->location_name);
-    if (!active && n->leave_in != TRAVEL_T_NONE) {
-        travel_fmt_hm(end, sizeof(end), a->leave_by_min);
-        if (n->leave_in > 0) {
-            travel_fmt_duration(dur, sizeof(dur), n->leave_in);
-            travel_fmt(line, sizeof(line), "Leave by %s " HOME_SEP " in %s", end, dur);
-        } else {
-            travel_fmt(line, sizeof(line), "Leave by %s " HOME_SEP " go now", end);
-        }
-        text(s_body, &lv_font_montserrat_14, n->leave_in <= 10 ? C_WARN : C_TEXT, TEXT_X, NOW_LINE_Y, TEXT_W, 1, line);
-    } else if (place[0] && strcmp(place, act_title(t, a)) != 0) {
-        text(s_body, &s_f14, C_MUTED, TEXT_X, NOW_LINE_Y, TEXT_W, 1, place);
-    }
-
-    travel_fmt_duration(dur, sizeof(dur), n->minutes);
+    // 4. One countdown line, 20 pt accent (or warn for leave-by <= 10 m).
+    uint32_t count_color = C_ACCENT;
     if (active) {
+        travel_fmt_duration(dur, sizeof(dur), n->minutes);
         travel_fmt(line, sizeof(line), "Ends in %s", dur);
-    } else if (n->state == TRAVEL_NOW_BETWEEN && !is_transit(a) && n->leave_in == TRAVEL_T_NONE) {
-        travel_fmt(line, sizeof(line), "Free time: %s", dur);
+    } else if (n->leave_in != TRAVEL_T_NONE) {
+        if (n->leave_in <= 0) {
+            travel_fmt(line, sizeof(line), "Leave now");
+            count_color = C_WARN;
+        } else {
+            travel_fmt_duration(dur, sizeof(dur), n->leave_in);
+            travel_fmt(line, sizeof(line), "Leave in %s", dur);
+            if (n->leave_in <= 10) count_color = C_WARN;
+        }
     } else {
+        travel_fmt_duration(dur, sizeof(dur), n->minutes);
         travel_fmt(line, sizeof(line), "Starts in %s", dur);
     }
-    text(s_body, &lv_font_montserrat_20, C_ACCENT, TEXT_X, NOW_COUNT_Y, TEXT_W, 1, line);
-
-    if (n->then >= 0) {
-        const travel_activity_t *then = &t->acts[n->then];
-        travel_fmt_hm(start, sizeof(start), then->start_min);
-        travel_fmt(line, sizeof(line), "Then: %s %s", start, act_title(t, then));
-        text(s_body, &s_f14, C_MUTED, TEXT_X, NOW_THEN_Y, TEXT_W, 1, line);
-    }
+    text(s_body, &lv_font_montserrat_20, count_color, TEXT_X, NOW_COUNT_Y, TEXT_W, 1, line);
 }
 
 static void draw_now(const travel_ctx_t *c) {
     const travel_trip_t *t = c->trip;
     travel_now_t n = travel_now(c);
-    char head[80], place[40], date[16], clock[8], big[24];
-    static char msg[200];   // static: keeps the caller's stack small (LVGL lock held)
+    char head[40], date[16], clock[8], big[24], sub[96];
 
-    // Status bar: where and which day. Clock: the trip's local time.
+    // Status bar: local time + date ("14:32  MON 10 JAN").
     travel_fmt(head, sizeof(head), "TRAVEL");
-    travel_fmt(clock, sizeof(clock), "--:--");
     if (c->now_valid) {
         int32_t d, m;
         travel_local_time(t, c->now, &d, &m);
-        travel_fmt_date(date, sizeof(date), d);
+        fmt_status_date(date, sizeof(date), d);
         travel_fmt_hm(clock, sizeof(clock), m);
-        const char *where = "";
-        if (t->loaded) {
-            bool on_card = n.state == TRAVEL_NOW_ACTIVE || n.state == TRAVEL_NOW_NEXT || n.state == TRAVEL_NOW_BETWEEN;
-            if (on_card) where = travel_str(t, t->acts[n.act].city);
-            if (!where[0] && n.today >= 0) where = travel_str(t, t->days[n.today].primary_location);
-        }
-        travel_fmt(place, sizeof(place), "%s", where);
-        upper(place);
-        travel_fmt(head, sizeof(head), "%s%s%s", place, place[0] ? " " HOME_SEP " " : "", date);
+        travel_fmt(head, sizeof(head), "%s  %s", clock, date);
     }
     set_title(head);
-    text(s_body, &lv_font_montserrat_48, C_TEXT, TEXT_X - 2, 0, 0, 0, clock);
-    if (travel_app_clock_simulated()) {
-        lv_obj_t *sim = text(s_body, &lv_font_montserrat_14, C_WARN, 0, 0, 0, 0, "SIM");
-        lv_obj_align(sim, LV_ALIGN_TOP_RIGHT, -TEXT_X, 30);
-    }
-    box(s_body, C_DIVIDER, 0, TEXT_X, NOW_RULE_Y, TEXT_W, 1);
     set_hints("Today", "Menu", n.act >= 0 ? "Details" : "-");
 
     switch (n.state) {
@@ -375,60 +361,57 @@ static void draw_now(const travel_ctx_t *c) {
         now_card(c, &n);
         break;
     case TRAVEL_NOW_NO_TRIP:
-        now_message("NO TRIP LOADED", C_TEXT, NULL, "Connect to companion\nto sync itinerary.");
+        now_message("No trip loaded", &lv_font_montserrat_20, C_TEXT, "Open Setup to add one");
         break;
     case TRAVEL_NOW_NO_CLOCK:
-        now_message("CLOCK NOT SET", C_WARN, NULL,
-                    "Connect Wi-Fi once to set the time.\n\nYour itinerary is still here:\nOK, then Trip.");
+        now_message("Clock not set", &lv_font_montserrat_20, C_WARN, "Connect Wi-Fi once");
         break;
     case TRAVEL_NOW_DAY_DONE:
-        travel_fmt(msg, sizeof(msg), "%d %s completed\n\n", n.done_today, n.done_today == 1 ? "activity" : "activities");
-        fmt_next_day(msg + strlen(msg), sizeof(msg) - strlen(msg), t, &n);
-        now_message("TODAY COMPLETE", C_ACCENT, NULL, msg);
+        fmt_next_activity(sub, sizeof(sub), t, &n);
+        now_message("Today complete", &lv_font_montserrat_20, C_ACCENT, sub);
         break;
     case TRAVEL_NOW_REST_DAY:
-        fmt_next_day(msg, sizeof(msg), t, &n);
-        now_message("NO PLANS TODAY", C_ACCENT, NULL, msg);
+        fmt_next_activity(sub, sizeof(sub), t, &n);
+        now_message("No plans today", &lv_font_montserrat_20, C_ACCENT, sub);
         break;
     case TRAVEL_NOW_BEFORE_TRIP:
         travel_fmt(big, sizeof(big), "%d %s", (int)n.days_until, n.days_until == 1 ? "day" : "days");
-        travel_fmt(msg, sizeof(msg), "%s\n\n", travel_str(t, t->name));
-        fmt_next_day(msg + strlen(msg), sizeof(msg) - strlen(msg), t, &n);
-        now_message("TRIP STARTS IN", C_ACCENT, big, msg);
+        travel_fmt(sub, sizeof(sub), "until %s", travel_str(t, t->name));
+        now_message(big, &lv_font_montserrat_28, C_ACCENT, sub);
         break;
     default:
-        travel_fmt(msg, sizeof(msg), "%s\n\nNothing left on the itinerary.", travel_str(t, t->name));
-        now_message("TRIP COMPLETE", C_ACCENT, NULL, msg);
+        now_message("Trip complete", &lv_font_montserrat_20, C_ACCENT, NULL);
         break;
     }
 }
 
 // ---------------------------------------------------------------------------
-// Lists: Menu, a day, the trip's days, Saved Info
+// Lists: Menu, a day, the trip's days, Bookings
 // ---------------------------------------------------------------------------
 
 typedef struct {
-    const char *lead;        // left column (time or date), NULL for none
+    const char *lead;      // left column (time or date), NULL for none
     const char *title;
-    const char *mark;        // LV_SYMBOL_* at the right edge, NULL for none
-    uint32_t bar;            // colour of the type bar, 0 for none
-    uint32_t color;          // title colour
+    const char *mark;      // LV_SYMBOL_* at the right edge, NULL for none
+    uint32_t bar;          // colour of the type bar, 0 for none
+    uint32_t color;        // title colour
     uint32_t mark_color;
-    bool strike;             // cancelled
+    bool strike;           // cancelled
 } row_t;
 
 static void draw_row(int slot, bool selected, int32_t lead_w, const row_t *r) {
     lv_obj_t *b = box(s_body, C_SEL, 8, ROW_X, ROW_Y0 + slot * ROW_PITCH, ROW_W, ROW_H);
     if (!selected) lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
-    if (r->bar) box(b, r->bar, 2, 6, 6, 4, ROW_H - 12);
-    int32_t x = 16;
+    if (r->bar) box(b, r->bar, 2, 6, 8, 4, ROW_H - 16);
+    int32_t x = r->bar ? 16 : 12;
+    int32_t ty = (ROW_H - lv_font_get_line_height(&s_f14)) / 2;
     if (r->lead && lead_w > 0) {
-        text(b, &lv_font_montserrat_14, r->color == C_TEXT ? C_MUTED : r->color, x, 6, lead_w, 1, r->lead);
+        text(b, &lv_font_montserrat_14, r->color == C_TEXT ? C_MUTED : r->color, x, ty, lead_w, 1, r->lead);
         x += lead_w + 6;
     }
-    lv_obj_t *title = text(b, &s_f14, r->color, x, 6, ROW_W - x - (r->mark ? 28 : 8), 1, r->title);
+    lv_obj_t *title = text(b, &s_f14, r->color, x, ty, ROW_W - x - (r->mark ? 26 : 8), 1, r->title);
     if (r->strike) lv_obj_set_style_text_decor(title, LV_TEXT_DECOR_STRIKETHROUGH, 0);
-    if (r->mark) text(b, &lv_font_montserrat_14, r->mark_color, ROW_W - 24, 6, 0, 0, r->mark);
+    if (r->mark) text(b, &lv_font_montserrat_14, r->mark_color, ROW_W - 22, ty, 0, 0, r->mark);
 }
 
 // Scrolls the frame so its selection is visible and draws the scroll position.
@@ -442,27 +425,38 @@ static void list_frame(travel_frame_t *f, int count) {
 }
 
 static void list_empty(const char *message) {
-    lv_obj_t *l = text(s_body, &lv_font_montserrat_14, C_MUTED, TEXT_X, 90, TEXT_W, 0, message);
+    lv_obj_t *l = text(s_body, &lv_font_montserrat_14, C_MUTED, TEXT_X, 96, TEXT_W, 0, message);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
 }
 
-static void draw_menu(const travel_ctx_t *c, travel_frame_t *f) {
-    char sync[48];
-    set_title("TRAVEL PASSPORT");
+static void draw_menu(travel_frame_t *f) {
+    set_title("TRAVEL");
     set_hints("Up", "Open", "Down");
-    list_frame(f, TRAVEL_MENU_COUNT);
     for (int i = 0; i < TRAVEL_MENU_COUNT; i++) {
-        row_t r = { .title = MENU_NAMES[i], .mark = LV_SYMBOL_RIGHT, .color = C_TEXT, .mark_color = C_DIM };
-        draw_row(i, i == f->sel, 0, &r);
+        bool sel = i == f->sel;
+        lv_obj_t *row = box(s_body, sel ? C_SEL : C_CARD, 12, MENU_ROW_X, MENU_ROW_Y0 + i * MENU_ROW_PITCH, MENU_ROW_W,
+                            MENU_ROW_H);
+        if (sel) {
+            lv_obj_set_style_border_color(row, lv_color_hex(C_ACCENT), 0);
+            lv_obj_set_style_border_width(row, 2, 0);
+        }
+        lv_obj_t *lbl = lv_label_create(row);
+        lv_obj_set_style_text_font(lbl, &lv_font_montserrat_20, 0);
+        lv_obj_set_style_text_color(lbl, lv_color_hex(C_TEXT), 0);
+        lv_label_set_text(lbl, MENU_NAMES[i]);
+        lv_obj_align(lbl, LV_ALIGN_LEFT_MID, 18, 0);
+
+        lv_obj_t *chev = lv_label_create(row);
+        lv_obj_set_style_text_font(chev, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_color(chev, lv_color_hex(sel ? C_ACCENT : C_DIM), 0);
+        lv_label_set_text(chev, LV_SYMBOL_RIGHT);
+        lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -16, 0);
     }
-    fmt_sync(sync, sizeof(sync), c);
-    text(s_body, &lv_font_montserrat_14, C_MUTED, TEXT_X + 6, 212, TEXT_W - 6, 1, sync);
-    text(s_body, &lv_font_montserrat_14, C_DIM, TEXT_X + 6, 228, TEXT_W - 6, 1, "Hold OK: back " HOME_SEP " Hold UP: Now");
 }
 
 static void draw_day(const travel_ctx_t *c, travel_frame_t *f) {
     const travel_trip_t *t = c->trip;
-    char head[64], place[32], date[16], lead[8];
+    char date[16], lead[8];
     bool listed = t->loaded && f->arg >= 0 && f->arg < t->day_count;
     set_hints("Up", "Open", "Down");
     if (!t->loaded) {
@@ -470,11 +464,8 @@ static void draw_day(const travel_ctx_t *c, travel_frame_t *f) {
         list_empty("No trip loaded");
         return;
     }
-    travel_fmt_date(date, sizeof(date), f->date);
-    travel_fmt(place, sizeof(place), "%s", listed ? travel_str(t, t->days[f->arg].primary_location) : "");
-    upper(place);
-    travel_fmt(head, sizeof(head), "%s%s%s", date, place[0] ? " " HOME_SEP " " : "", place);
-    set_title(head);
+    fmt_status_date(date, sizeof(date), f->date);
+    set_title(date);
     int count = listed ? t->days[f->arg].count : 0;
     if (count == 0) {
         list_empty(listed ? "No activities planned\nfor this day." : "This date is not part\nof the trip.");
@@ -499,16 +490,12 @@ static void draw_day(const travel_ctx_t *c, travel_frame_t *f) {
             break;
         case TRAVEL_ST_ACTIVE:
             r.color = C_ACCENT;
-            r.mark = LV_SYMBOL_PLAY;
-            r.mark_color = C_ACCENT;
             break;
         case TRAVEL_ST_CANCELLED:
         case TRAVEL_ST_MISSED:
             r.color = C_DIM;
             r.bar = C_DIM;
             r.strike = true;
-            r.mark = LV_SYMBOL_CLOSE;
-            r.mark_color = C_WARN;
             break;
         case TRAVEL_ST_CHANGED:
             r.mark = LV_SYMBOL_WARNING;
@@ -544,13 +531,11 @@ static void draw_trip(const travel_ctx_t *c, travel_frame_t *f) {
     for (int slot = 0; slot < ROWS_VISIBLE && f->top + slot < t->day_count; slot++) {
         int d = f->top + slot;
         const travel_day_t *day = &t->days[d];
-        const char *place = travel_str(t, day->route ? day->route : day->primary_location);
+        const char *place = travel_str(t, day->primary_location);
         travel_fmt_date(lead, sizeof(lead), day->date);
         row_t r = { .lead = lead, .title = place[0] ? place : (day->count ? "Planned" : "Free day"), .color = C_TEXT };
         if (d == today) {
             r.color = C_ACCENT;
-            r.mark = LV_SYMBOL_GPS;
-            r.mark_color = C_ACCENT;
         } else if (day->date < local_date) {
             r.color = C_MUTED;
         }
@@ -562,10 +547,10 @@ static void draw_saved(const travel_ctx_t *c, travel_frame_t *f) {
     const travel_trip_t *t = c->trip;
     char lead[12];
     int count = travel_saved_count(t);
-    set_title("SAVED INFO");
+    set_title("BOOKINGS");
     set_hints("Up", "Open", "Down");
     if (count == 0) {
-        list_empty(t->loaded ? "No booking references\nin this trip." : "No trip loaded");
+        list_empty(t->loaded ? "No bookings in this trip." : "No trip loaded");
         return;
     }
     list_frame(f, count);
@@ -578,7 +563,7 @@ static void draw_saved(const travel_ctx_t *c, travel_frame_t *f) {
 }
 
 // ---------------------------------------------------------------------------
-// Details and Settings: a scrolling column of fields
+// Details: a scrolling column of actionable fields
 // ---------------------------------------------------------------------------
 
 static lv_obj_t *column(void) {
@@ -588,9 +573,9 @@ static lv_obj_t *column(void) {
     lv_obj_set_size(o, HOME_SCREEN_W, BODY_H);
     lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_left(o, TEXT_X, 0);
-    lv_obj_set_style_pad_top(o, 4, 0);
-    lv_obj_set_style_pad_bottom(o, 12, 0);
-    lv_obj_set_style_pad_row(o, 2, 0);
+    lv_obj_set_style_pad_top(o, 8, 0);
+    lv_obj_set_style_pad_bottom(o, 14, 0);
+    lv_obj_set_style_pad_row(o, 3, 0);
     lv_obj_set_scroll_dir(o, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_style_bg_color(o, lv_color_hex(C_MUTED), LV_PART_SCROLLBAR);
@@ -608,7 +593,7 @@ static lv_obj_t *flow(lv_obj_t *col, const lv_font_t *font, uint32_t color, cons
 static void field(lv_obj_t *col, const char *caption, const char *value) {
     if (!value || !value[0]) return;
     lv_obj_t *cap = flow(col, &lv_font_montserrat_14, C_MUTED, caption);
-    lv_obj_set_style_margin_top(cap, 6, 0);
+    lv_obj_set_style_margin_top(cap, 8, 0);
     flow(col, &s_f14, C_TEXT, value);
 }
 
@@ -626,7 +611,7 @@ static void column_scroll(lv_obj_t *col, travel_frame_t *f) {
 static void draw_detail(const travel_ctx_t *c, travel_frame_t *f) {
     const travel_trip_t *t = c->trip;
     static char line[160];   // static: keeps the caller's stack small (LVGL lock held)
-    char date[12], a1[8], a2[8], dur[16];
+    char date[12], a1[8], a2[8], dur[16], svc[80];
     if (!t->loaded || f->arg < 0 || f->arg >= t->act_count) {
         set_title("DETAILS");
         set_hints("-", "-", "-");
@@ -639,14 +624,16 @@ static void draw_detail(const travel_ctx_t *c, travel_frame_t *f) {
     bool marked = travel_mark_get(c->marks, act);
 
     travel_fmt_date(date, sizeof(date), t->days[a->day].date);
-    travel_fmt(line, sizeof(line), "%s " HOME_SEP " %s", look(a)->name, date);
-    upper(line);
+    travel_fmt(line, sizeof(line), "%s " HOME_SEP " %s", look(a)->abbr, date);
     set_title(line);
     set_hints("Up", st == TRAVEL_ST_CANCELLED || st == TRAVEL_ST_MISSED ? "-" : marked ? "Undo" : "Done", "Down");
 
     lv_obj_t *col = column();
+
+    // 1. Title (20 pt)
     flow(col, &s_f20, C_TEXT, act_title(t, a));
 
+    // 2. Time range (20 pt accent) or "No fixed time"
     if (a->start_min == TRAVEL_NO_MIN) {
         travel_fmt(line, sizeof(line), "No fixed time");
     } else {
@@ -660,73 +647,68 @@ static void draw_detail(const travel_ctx_t *c, travel_frame_t *f) {
     }
     flow(col, &lv_font_montserrat_20, C_ACCENT, line);
 
-    uint32_t color = C_MUTED;
+    // 3. Status line only when not plain upcoming.
     switch (st) {
     case TRAVEL_ST_ACTIVE:
         travel_fmt_duration(dur, sizeof(dur), travel_act_end(t, act) - c->now);
         travel_fmt(line, sizeof(line), "Now " HOME_SEP " ends in %s", dur);
-        color = C_ACCENT;
+        flow(col, &lv_font_montserrat_14, C_ACCENT, line);
         break;
     case TRAVEL_ST_COMPLETED:
-        travel_fmt(line, sizeof(line), "%s", marked ? LV_SYMBOL_OK " Done (marked by you)" : LV_SYMBOL_OK " Completed");
+        flow(col, &lv_font_montserrat_14, C_MUTED, "Done");
         break;
     case TRAVEL_ST_CANCELLED:
-        travel_fmt(line, sizeof(line), "%s", LV_SYMBOL_CLOSE " Cancelled");
-        color = C_WARN;
+        flow(col, &lv_font_montserrat_14, C_WARN, "Cancelled");
         break;
     case TRAVEL_ST_MISSED:
-        travel_fmt(line, sizeof(line), "%s", LV_SYMBOL_CLOSE " Missed");
-        color = C_WARN;
+        flow(col, &lv_font_montserrat_14, C_WARN, "Missed");
         break;
-    default: {
-        int32_t until = travel_time_until_activity(c, act);
-        const char *word = st == TRAVEL_ST_CHANGED ? LV_SYMBOL_WARNING " Changed" : "Upcoming";
-        if (until != TRAVEL_T_NONE && until > 0) {
-            travel_fmt_duration(dur, sizeof(dur), until);
-            travel_fmt(line, sizeof(line), "%s " HOME_SEP " in %s", word, dur);
-        } else {
-            travel_fmt(line, sizeof(line), "%s", word);
-        }
-        if (st == TRAVEL_ST_CHANGED) color = C_WARN;
+    case TRAVEL_ST_CHANGED:
+        flow(col, &lv_font_montserrat_14, C_WARN, "Changed");
+        break;
+    default:
         break;
     }
-    }
-    flow(col, &lv_font_montserrat_14, color, line);
 
+    // 4. Leave by
     if (a->leave_by_min != TRAVEL_NO_MIN) {
         travel_fmt_hm(a1, sizeof(a1), a->leave_by_min);
         field(col, "Leave by", a1);
     }
-    field(col, "Where", travel_str(t, a->location_name));
-    field(col, "Address", travel_str(t, a->address));
-    field(col, "City", travel_str(t, a->city));
-    if (a->origin || a->destination) {
-        // U+2192; drawn as the arrow symbol (travel_text.h).
-        travel_fmt(line, sizeof(line), "%s \xE2\x86\x92 %s", a->origin ? travel_str(t, a->origin) : "?",
-                 a->destination ? travel_str(t, a->destination) : "?");
-        field(col, "Route", line);
-    }
-    travel_fmt(line, sizeof(line), "%s%s%s%s%s", travel_str(t, a->operator_name),
-             a->operator_name && (a->service_name || a->service_number) ? ", " : "", travel_str(t, a->service_name),
-             a->service_name && a->service_number ? " " : "", travel_str(t, a->service_number));
-    field(col, "Service", line);
-    field(col, "Transport", travel_str(t, a->transport_type));
-    if (a->departure_min != TRAVEL_NO_MIN) {
-        // The timetable as booked. A live estimate will be drawn beside it, never instead of it.
-        travel_fmt_hm(a1, sizeof(a1), a->departure_min);
-        if (a->arrival_min == TRAVEL_NO_MIN) {
-            travel_fmt(line, sizeof(line), "Departs %s", a1);
-        } else {
-            travel_fmt_hm(a2, sizeof(a2), a->arrival_min);
-            travel_fmt(line, sizeof(line), "Departs %s, arrives %s", a1, a2);
+
+    // 5. Where (location_name; fall back to address if no name)
+    field(col, "Where", travel_str(t, a->location_name ? a->location_name : a->address));
+
+    // 6. Transport only: Route + merged Service & platform
+    if (is_transit(a)) {
+        if (a->origin || a->destination) {
+            // U+2192; drawn as the arrow symbol (travel_text.h).
+            travel_fmt(line, sizeof(line), "%s \xE2\x86\x92 %s", a->origin ? travel_str(t, a->origin) : "?",
+                       a->destination ? travel_str(t, a->destination) : "?");
+            field(col, "Route", line);
         }
-        field(col, "Scheduled", line);
+        if (a->service_name || a->service_number) {
+            travel_fmt(svc, sizeof(svc), "%s%s%s", travel_str(t, a->service_name),
+                       a->service_name && a->service_number ? " " : "", travel_str(t, a->service_number));
+        } else {
+            travel_fmt(svc, sizeof(svc), "%s", travel_str(t, a->operator_name));
+        }
+        const char *plat = travel_str(t, a->platform);
+        if (plat[0]) {
+            bool num = plat[0] >= '0' && plat[0] <= '9';
+            travel_fmt(line, sizeof(line), "%s%s%s%s", svc, svc[0] ? " " HOME_SEP " " : "", num ? "Plat " : "", plat);
+        } else {
+            travel_fmt(line, sizeof(line), "%s", svc);
+        }
+        field(col, "Service", line);
     }
-    field(col, "Platform", travel_str(t, a->platform));
-    field(col, "Booking reference", travel_str(t, a->booking_reference));
-    field(col, "Reservation", travel_str(t, a->reservation_reference));
-    field(col, "Type", look(a)->name);
+
+    // 7. Booking (booking_reference, else reservation_reference)
+    field(col, "Booking", travel_str(t, a->booking_reference ? a->booking_reference : a->reservation_reference));
+
+    // 8. Notes
     field(col, "Notes", travel_str(t, a->notes));
+
     column_scroll(col, f);
 }
 
@@ -741,12 +723,16 @@ void travel_ui_render(void) {
     travel_frame_t *f = travel_nav_top(&s_nav);
     lv_obj_clean(s_body);
     switch ((travel_view_t)f->view) {
-    case TRAVEL_VIEW_MENU: draw_menu(&c, f); break;
+    case TRAVEL_VIEW_MENU: draw_menu(f); break;
     case TRAVEL_VIEW_DAY: draw_day(&c, f); break;
     case TRAVEL_VIEW_DETAIL: draw_detail(&c, f); break;
     case TRAVEL_VIEW_TRIP: draw_trip(&c, f); break;
     case TRAVEL_VIEW_SAVED: draw_saved(&c, f); break;
     default: draw_now(&c); break;
+    }
+    if (s_sim_dot) {
+        if (travel_app_clock_simulated()) lv_obj_remove_flag(s_sim_dot, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_sim_dot, LV_OBJ_FLAG_HIDDEN);
     }
     draw_battery();
     s_seen.now = c.now;
@@ -794,14 +780,18 @@ void travel_ui_build(lv_obj_t *screen) {
     s_battery_text[0] = '\0';
     s_battery_color = -1;
 
-    // Status bar: where you are in the app on the left, battery on the right.
+    // Status bar: optional simulated-clock dot, title on the left, battery on the right.
+    s_sim_dot = box(screen, C_WARN, LV_RADIUS_CIRCLE, HOME_GUTTER - 4, HOME_STATUS_TEXT_Y + 5, 5, 5);
+    lv_obj_add_flag(s_sim_dot, LV_OBJ_FLAG_HIDDEN);
+
     s_title = lv_label_create(screen);
     lv_obj_set_style_text_font(s_title, &s_f14, 0);
     lv_obj_set_style_text_color(s_title, lv_color_hex(C_ACCENT), 0);
     lv_obj_set_pos(s_title, HOME_GUTTER + 4, HOME_STATUS_TEXT_Y);
-    lv_obj_set_size(s_title, 136, lv_font_get_line_height(&s_f14) + 2);
+    lv_obj_set_size(s_title, 134, lv_font_get_line_height(&s_f14) + 2);
     lv_label_set_long_mode(s_title, LV_LABEL_LONG_DOT);
     lv_label_set_text(s_title, "");
+
     s_battery = lv_label_create(screen);
     lv_obj_set_style_text_font(s_battery, &lv_font_montserrat_14, 0);
     lv_label_set_text(s_battery, "");
@@ -832,6 +822,6 @@ void travel_ui_build(lv_obj_t *screen) {
 
 void travel_ui_destroy(void) {
     // The screen and every widget on it are deleted right after this.
-    s_title = s_battery = s_body = NULL;
+    s_title = s_sim_dot = s_battery = s_body = NULL;
     s_hint[0] = s_hint[1] = s_hint[2] = NULL;
 }
