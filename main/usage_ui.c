@@ -13,16 +13,15 @@
 #include "usage_net.h"
 
 // Palette: shared product dark theme (home_ui.c / travel_ui.c) plus low-quota red.
-#define C_BG      0x0E1116
-#define C_TEXT    0xE8ECF1
-#define C_MUTED   0x9AA4B2
-#define C_ACCENT  0x4CC38A
-#define C_WARN    0xF0A04B
-#define C_RED     0xE05A5A
-#define C_CARD    0x171C24
-#define C_HINT_BG 0x141921
-#define C_DIVIDER 0x232A34
-#define C_DIM     0x4A5260
+#define RGB_TEXT    LV_COLOR_MAKE(0xE8, 0xEC, 0xF1)
+#define RGB_MUTED   LV_COLOR_MAKE(0x9A, 0xA4, 0xB2)
+#define RGB_ACCENT  LV_COLOR_MAKE(0x4C, 0xC3, 0x8A)
+#define RGB_WARN    LV_COLOR_MAKE(0xF0, 0xA0, 0x4B)
+#define RGB_RED     LV_COLOR_MAKE(0xE0, 0x5A, 0x5A)
+#define RGB_CARD    LV_COLOR_MAKE(0x17, 0x1C, 0x24)
+#define RGB_HINT_BG LV_COLOR_MAKE(0x14, 0x19, 0x21)
+#define RGB_DIVIDER LV_COLOR_MAKE(0x23, 0x2A, 0x34)
+#define RGB_DIM     LV_COLOR_MAKE(0x4A, 0x52, 0x60)
 
 // Geometry: shared status bar and 3-key hint bar; 3 provider cards in the body.
 #define BODY_Y       (HOME_STATUS_H + 2)
@@ -35,18 +34,22 @@
 #define CARD_H       74
 #define CARD_GAP     6
 #define CARD_PITCH   (CARD_H + CARD_GAP)
-#define CARD_Y0      6
+#define CARD_Y0      (BODY_Y + 6)
 
 #define CARD_PAD_X   10
 #define CARD_HEAD_Y  7
-#define CARD_ERR_Y   32
-#define CARD_WIN0_Y  29
-#define CARD_WIN1_Y  50
+#define CARD_ROWS_Y  29
+#define CARD_ROW_SP  4    // 17 px font line height + 4 px = 21 px row pitch
+#define CARD_ROWS_H  40
 
 #define WIN_LBL_X    CARD_PAD_X
+#define WIN_LBL_W    24
+#define WIN_ERR_W    (CARD_W - 2 * CARD_PAD_X)
 #define WIN_BAR_X    38
 #define WIN_BAR_W    76
 #define WIN_BAR_H    8
+#define WIN_BAR0_Y   (CARD_ROWS_Y + 4)
+#define WIN_BAR1_Y   (CARD_ROWS_Y + 25)
 #define WIN_PCT_X    120
 #define WIN_PCT_W    38
 #define WIN_RESET_X  164
@@ -54,37 +57,272 @@
 
 #define STALE_AGE_S  (30 * 60)
 
-_Static_assert(CARD_Y0 + (USAGE_PROVIDER_MAX - 1) * CARD_PITCH + CARD_H <= BODY_H,
+_Static_assert(CARD_Y0 + (USAGE_PROVIDER_MAX - 1) * CARD_PITCH + CARD_H <= HOME_HINTS_Y,
                "provider cards overlap the hint bar");
 _Static_assert(CARD_X + CARD_W <= HOME_SCREEN_W, "provider card wider than screen");
 _Static_assert(WIN_BAR_X + WIN_BAR_W + 4 <= WIN_PCT_X, "bar overlaps percentage");
 _Static_assert(WIN_PCT_X + WIN_PCT_W + 4 <= WIN_RESET_X, "percentage overlaps reset");
 _Static_assert(WIN_RESET_X + WIN_RESET_W + CARD_PAD_X <= CARD_W, "reset overflows card");
 
-typedef struct {
-    lv_obj_t *lbl;
-    lv_obj_t *track;
-    lv_obj_t *fill;
-    lv_obj_t *pct;
-    lv_obj_t *reset;
-    char pct_txt[8];
-    char reset_txt[16];
-    int pct_color;
-    int fill_w;
-    int fill_color;
-} win_ui_t;
+// ---------------------------------------------------------------------------
+// Const styles in flash (.rodata): 0 bytes from the 40 KB LVGL pool.
+// ---------------------------------------------------------------------------
+
+static const lv_style_const_prop_t P_DIV[] = {
+    LV_STYLE_CONST_BG_COLOR(RGB_DIVIDER),
+    LV_STYLE_CONST_BG_OPA(LV_OPA_COVER),
+    LV_STYLE_CONST_X(HOME_GUTTER),
+    LV_STYLE_CONST_Y(HOME_STATUS_H),
+    LV_STYLE_CONST_WIDTH(HOME_SCREEN_W - 2 * HOME_GUTTER),
+    LV_STYLE_CONST_HEIGHT(1),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_DIV, P_DIV);
+
+static const lv_style_const_prop_t P_HINT_BAR[] = {
+    LV_STYLE_CONST_BG_COLOR(RGB_HINT_BG),
+    LV_STYLE_CONST_BG_OPA(LV_OPA_COVER),
+    LV_STYLE_CONST_BORDER_COLOR(RGB_DIVIDER),
+    LV_STYLE_CONST_BORDER_WIDTH(1),
+    LV_STYLE_CONST_BORDER_SIDE(LV_BORDER_SIDE_TOP),
+    LV_STYLE_CONST_X(0),
+    LV_STYLE_CONST_Y(HOME_HINTS_Y),
+    LV_STYLE_CONST_WIDTH(HOME_SCREEN_W),
+    LV_STYLE_CONST_HEIGHT(HOME_HINTS_H),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_HINT_BAR, P_HINT_BAR);
+
+static const lv_style_const_prop_t P_CARD[] = {
+    LV_STYLE_CONST_BG_COLOR(RGB_CARD),
+    LV_STYLE_CONST_BG_OPA(LV_OPA_COVER),
+    LV_STYLE_CONST_RADIUS(10),
+    LV_STYLE_CONST_X(CARD_X),
+    LV_STYLE_CONST_Y(CARD_Y0),
+    LV_STYLE_CONST_WIDTH(CARD_W),
+    LV_STYLE_CONST_HEIGHT(CARD_H),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_CARD, P_CARD);
+
+static const lv_style_const_prop_t P_TITLE[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_ACCENT),
+    LV_STYLE_CONST_X(HOME_GUTTER + 4),
+    LV_STYLE_CONST_Y(HOME_STATUS_TEXT_Y),
+    LV_STYLE_CONST_WIDTH(136),
+    LV_STYLE_CONST_HEIGHT(18),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_TITLE, P_TITLE);
+
+static const lv_style_const_prop_t P_BATT[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_TEXT),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_BATT, P_BATT);
+
+static const lv_style_const_prop_t P_MSG_HEAD[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_20),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_TEXT),
+    LV_STYLE_CONST_TEXT_ALIGN(LV_TEXT_ALIGN_CENTER),
+    LV_STYLE_CONST_X(TEXT_X),
+    LV_STYLE_CONST_Y(BODY_Y + 84),
+    LV_STYLE_CONST_WIDTH(TEXT_W),
+    LV_STYLE_CONST_HEIGHT(26),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_MSG_HEAD, P_MSG_HEAD);
+
+static const lv_style_const_prop_t P_MSG_SUB[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_MUTED),
+    LV_STYLE_CONST_TEXT_ALIGN(LV_TEXT_ALIGN_CENTER),
+    LV_STYLE_CONST_X(TEXT_X),
+    LV_STYLE_CONST_Y(BODY_Y + 122),
+    LV_STYLE_CONST_WIDTH(TEXT_W),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_MSG_SUB, P_MSG_SUB);
+
+static const lv_style_const_prop_t P_HINT_KEY[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_ACCENT),
+    LV_STYLE_CONST_TEXT_ALIGN(LV_TEXT_ALIGN_CENTER),
+    LV_STYLE_CONST_Y(4),
+    LV_STYLE_CONST_WIDTH(HOME_HINT_COL_W),
+    LV_STYLE_CONST_HEIGHT(18),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_HINT_KEY, P_HINT_KEY);
+
+static const lv_style_const_prop_t P_HINT_ACT[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_TEXT),
+    LV_STYLE_CONST_TEXT_ALIGN(LV_TEXT_ALIGN_CENTER),
+    LV_STYLE_CONST_Y(22),
+    LV_STYLE_CONST_WIDTH(HOME_HINT_COL_W),
+    LV_STYLE_CONST_HEIGHT(18),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_HINT_ACT, P_HINT_ACT);
+
+static const lv_style_const_prop_t P_NAME[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_TEXT),
+    LV_STYLE_CONST_X(CARD_PAD_X),
+    LV_STYLE_CONST_Y(CARD_HEAD_Y),
+    LV_STYLE_CONST_WIDTH(132),
+    LV_STYLE_CONST_HEIGHT(18),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_NAME, P_NAME);
+
+static const lv_style_const_prop_t P_AGE[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_MUTED),
+    LV_STYLE_CONST_TEXT_ALIGN(LV_TEXT_ALIGN_RIGHT),
+    LV_STYLE_CONST_X(146),
+    LV_STYLE_CONST_Y(CARD_HEAD_Y),
+    LV_STYLE_CONST_WIDTH(64),
+    LV_STYLE_CONST_HEIGHT(18),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_AGE, P_AGE);
+
+static const lv_style_const_prop_t P_LBL[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_MUTED),
+    LV_STYLE_CONST_TEXT_LINE_SPACE(CARD_ROW_SP),
+    LV_STYLE_CONST_X(WIN_LBL_X),
+    LV_STYLE_CONST_Y(CARD_ROWS_Y),
+    LV_STYLE_CONST_WIDTH(WIN_LBL_W),
+    LV_STYLE_CONST_HEIGHT(CARD_ROWS_H),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_LBL, P_LBL);
+
+static const lv_style_const_prop_t P_ERR[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_MUTED),
+    LV_STYLE_CONST_X(CARD_PAD_X),
+    LV_STYLE_CONST_Y(CARD_ROWS_Y + 3),
+    LV_STYLE_CONST_WIDTH(WIN_ERR_W),
+    LV_STYLE_CONST_HEIGHT(CARD_ROWS_H - 2),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_ERR, P_ERR);
+
+static const lv_style_const_prop_t P_BAR0[] = {
+    LV_STYLE_CONST_BG_COLOR(RGB_DIVIDER),
+    LV_STYLE_CONST_BG_OPA(LV_OPA_COVER),
+    LV_STYLE_CONST_RADIUS(4),
+    LV_STYLE_CONST_X(WIN_BAR_X),
+    LV_STYLE_CONST_Y(WIN_BAR0_Y),
+    LV_STYLE_CONST_WIDTH(WIN_BAR_W),
+    LV_STYLE_CONST_HEIGHT(WIN_BAR_H),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_BAR0, P_BAR0);
+
+static const lv_style_const_prop_t P_BAR1[] = {
+    LV_STYLE_CONST_BG_COLOR(RGB_DIVIDER),
+    LV_STYLE_CONST_BG_OPA(LV_OPA_COVER),
+    LV_STYLE_CONST_RADIUS(4),
+    LV_STYLE_CONST_X(WIN_BAR_X),
+    LV_STYLE_CONST_Y(WIN_BAR1_Y),
+    LV_STYLE_CONST_WIDTH(WIN_BAR_W),
+    LV_STYLE_CONST_HEIGHT(WIN_BAR_H),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_BAR1, P_BAR1);
+
+static const lv_style_const_prop_t P_FILL_OK[] = {
+    LV_STYLE_CONST_BG_COLOR(RGB_ACCENT),
+    LV_STYLE_CONST_BG_OPA(LV_OPA_COVER),
+    LV_STYLE_CONST_RADIUS(4),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_FILL_OK, P_FILL_OK);
+
+static const lv_style_const_prop_t P_FILL_WARN[] = {
+    LV_STYLE_CONST_BG_COLOR(RGB_WARN),
+    LV_STYLE_CONST_BG_OPA(LV_OPA_COVER),
+    LV_STYLE_CONST_RADIUS(4),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_FILL_WARN, P_FILL_WARN);
+
+static const lv_style_const_prop_t P_FILL_RED[] = {
+    LV_STYLE_CONST_BG_COLOR(RGB_RED),
+    LV_STYLE_CONST_BG_OPA(LV_OPA_COVER),
+    LV_STYLE_CONST_RADIUS(4),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_FILL_RED, P_FILL_RED);
+
+static const lv_style_const_prop_t P_PCT[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_TEXT),
+    LV_STYLE_CONST_TEXT_ALIGN(LV_TEXT_ALIGN_RIGHT),
+    LV_STYLE_CONST_TEXT_LINE_SPACE(CARD_ROW_SP),
+    LV_STYLE_CONST_X(WIN_PCT_X),
+    LV_STYLE_CONST_Y(CARD_ROWS_Y),
+    LV_STYLE_CONST_WIDTH(WIN_PCT_W),
+    LV_STYLE_CONST_HEIGHT(CARD_ROWS_H),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_PCT, P_PCT);
+
+static const lv_style_const_prop_t P_RESET[] = {
+    LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
+    LV_STYLE_CONST_TEXT_COLOR(RGB_MUTED),
+    LV_STYLE_CONST_TEXT_ALIGN(LV_TEXT_ALIGN_RIGHT),
+    LV_STYLE_CONST_TEXT_LINE_SPACE(CARD_ROW_SP),
+    LV_STYLE_CONST_X(WIN_RESET_X),
+    LV_STYLE_CONST_Y(CARD_ROWS_Y),
+    LV_STYLE_CONST_WIDTH(WIN_RESET_W),
+    LV_STYLE_CONST_HEIGHT(CARD_ROWS_H),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_RESET, P_RESET);
+
+// Text colour overrides (added/removed so colour changes need no local style).
+static const lv_style_const_prop_t P_TXT_WARN[] = {
+    LV_STYLE_CONST_TEXT_COLOR(RGB_WARN),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_TXT_WARN, P_TXT_WARN);
+
+static const lv_style_const_prop_t P_TXT_DIM[] = {
+    LV_STYLE_CONST_TEXT_COLOR(RGB_DIM),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_TXT_DIM, P_TXT_DIM);
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
 
 typedef struct {
     lv_obj_t *card;
     lv_obj_t *name;
     lv_obj_t *age;
-    lv_obj_t *err;
-    win_ui_t win[2];
+    lv_obj_t *lbl;      // "5h\nWk" when ok; reused for error text when !ok
+    lv_obj_t *bar[2];
+    lv_obj_t *pct;      // 2-line "84%\n82%"
+    lv_obj_t *reset;    // 2-line "2h10\n3d 4h"
     char name_txt[24];
     char age_txt[16];
     char err_txt[64];
-    int age_color;
-    int ok_shown;   // -1 unknown, 0 error mode, 1 normal mode
+    char pct_txt[16];
+    char reset_txt[32];
+    int age_warn;       // 0 muted, 1 warn
+    int pct_dim;        // 0 text, 1 dim
+    int bar_val[2];
+    int bar_tier[2];    // -1 unset, 0 ok, 1 warn, 2 red
+    int ok_shown;       // -1 unknown, 0 error mode, 1 normal mode
 } card_ui_t;
 
 static struct {
@@ -95,13 +333,13 @@ static struct {
     lv_obj_t *msg_sub;
     card_ui_t cards[USAGE_PROVIDER_MAX];
     char title_txt[32];
-    int title_color;
+    int title_warn;
     char battery_txt[24];
-    int battery_color;
+    int battery_state;  // 0 text, 1 warn, 2 dim
     char ok_txt[16];
     char msg_head_txt[32];
     char msg_sub_txt[96];
-    int msg_head_color;
+    int msg_warn;
     int mode;           // -1 unknown, 0 message, 1 cards
     int64_t last_gen;   // last snapshot generated_at for fallback clock
     int64_t last_gen_us;
@@ -117,55 +355,47 @@ static void show(lv_obj_t *o, bool visible) {
     else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
-static lv_obj_t *make_box(lv_obj_t *parent, uint32_t color, int32_t radius, int32_t x, int32_t y, int32_t w,
-                          int32_t h) {
+static lv_obj_t *make_styled_obj(lv_obj_t *parent, const lv_style_t *style) {
     lv_obj_t *o = lv_obj_create(parent);
     lv_obj_remove_style_all(o);
-    lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
-    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(o, radius, 0);
+    lv_obj_add_style(o, style, 0);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_size(o, w, h);
     return o;
 }
 
-static lv_obj_t *make_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int32_t x, int32_t y, int32_t w,
-                            int32_t h, lv_text_align_t align) {
+static lv_obj_t *make_styled_label(lv_obj_t *parent, const lv_style_t *style, lv_label_long_mode_t mode,
+                                   const char *text) {
     lv_obj_t *l = lv_label_create(parent);
-    lv_obj_set_style_text_font(l, font, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
-    lv_obj_set_pos(l, x, y);
-    if (w > 0) {
-        lv_obj_set_width(l, w);
-        lv_obj_set_style_text_align(l, align, 0);
-        if (h > 0) {
-            lv_obj_set_height(l, h);
-            lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-        } else {
-            lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-        }
-    }
-    lv_label_set_text(l, "");
+    lv_obj_remove_style_all(l);
+    lv_obj_add_style(l, style, 0);
+    lv_label_set_long_mode(l, mode);
+    lv_label_set_text_static(l, text);
     return l;
 }
 
 static void set_text(lv_obj_t *label, char *cache, size_t size, const char *txt) {
     if (strncmp(cache, txt, size) == 0) return;
     snprintf(cache, size, "%s", txt);
-    lv_label_set_text(label, txt);
+    lv_label_set_text_static(label, cache);
 }
 
-static void set_color(lv_obj_t *label, int *cache, uint32_t color) {
-    if (*cache == (int)color) return;
-    *cache = (int)color;
-    lv_obj_set_style_text_color(label, lv_color_hex(color), 0);
+static void set_override_style(lv_obj_t *o, int *cache, int want, const lv_style_t *st) {
+    if (*cache == want) return;
+    *cache = want;
+    if (want) lv_obj_add_style(o, st, 0);
+    else lv_obj_remove_style(o, st, 0);
 }
 
-static uint32_t remaining_color(int rem) {
-    if (rem > 50) return C_ACCENT;
-    if (rem >= 20) return C_WARN;
-    return C_RED;
+static int remaining_tier(int rem) {
+    if (rem > 50) return 0;
+    if (rem >= 20) return 1;
+    return 2;
+}
+
+static const lv_style_t *tier_style(int tier) {
+    if (tier == 0) return &ST_FILL_OK;
+    if (tier == 1) return &ST_FILL_WARN;
+    return &ST_FILL_RED;
 }
 
 static void fmt_age(char *out, size_t size, int64_t age_s) {
@@ -213,67 +443,79 @@ static void draw_battery(void) {
     } else {
         snprintf(now, sizeof(now), "%d%%  %s", soc, ICONS[level]);
     }
-    uint32_t color = level < 0 ? C_DIM : (soc < 15 ? C_WARN : C_TEXT);
+    int state = level < 0 ? 2 : (soc < 15 ? 1 : 0);
     if (strcmp(now, s_ui.battery_txt) != 0) {
         set_text(s_ui.battery, s_ui.battery_txt, sizeof(s_ui.battery_txt), now);
         lv_obj_align(s_ui.battery, LV_ALIGN_TOP_RIGHT, -(HOME_GUTTER + 4), HOME_STATUS_TEXT_Y);
     }
-    set_color(s_ui.battery, &s_ui.battery_color, color);
+    if (state != s_ui.battery_state) {
+        if (s_ui.battery_state == 1) lv_obj_remove_style(s_ui.battery, &ST_TXT_WARN, 0);
+        else if (s_ui.battery_state == 2) lv_obj_remove_style(s_ui.battery, &ST_TXT_DIM, 0);
+        if (state == 1) lv_obj_add_style(s_ui.battery, &ST_TXT_WARN, 0);
+        else if (state == 2) lv_obj_add_style(s_ui.battery, &ST_TXT_DIM, 0);
+        s_ui.battery_state = state;
+    }
 }
 
 // ---------------------------------------------------------------------------
 // Card refresh
 // ---------------------------------------------------------------------------
 
-static void refresh_window(win_ui_t *wu, const usage_window_t *w, int64_t now_epoch) {
-    char ptxt[8], rtxt[16];
-    uint32_t pcol = C_DIM;
-    uint32_t fcol = C_DIM;
-    int fw = 0;
+static void set_card_ok_mode(card_ui_t *cu, bool ok) {
+    if (cu->ok_shown == (int)ok) return;
+    cu->ok_shown = ok ? 1 : 0;
+    show(cu->age, ok);
+    show(cu->bar[0], ok);
+    show(cu->bar[1], ok);
+    show(cu->pct, ok);
+    show(cu->reset, ok);
+    if (ok) {
+        lv_obj_remove_style(cu->lbl, &ST_ERR, 0);
+        lv_obj_add_style(cu->lbl, &ST_LBL, 0);
+        lv_label_set_long_mode(cu->lbl, LV_LABEL_LONG_CLIP);
+        lv_label_set_text_static(cu->lbl, "5h\nWk");
+    } else {
+        lv_obj_remove_style(cu->lbl, &ST_LBL, 0);
+        lv_obj_add_style(cu->lbl, &ST_ERR, 0);
+        lv_label_set_long_mode(cu->lbl, LV_LABEL_LONG_WRAP);
+        cu->err_txt[0] = '\0';
+        lv_label_set_text_static(cu->lbl, cu->err_txt);
+    }
+}
+
+static void refresh_card_bar(card_ui_t *cu, int idx, const usage_window_t *w, int64_t now_epoch, char *pout,
+                             size_t psize, char *rout, size_t rsize) {
+    int val = 0;
+    int tier = 0;
 
     if (w->available) {
         float rem_f = 100.0f - w->used_percent;
         int rem = (int)(rem_f + (rem_f >= 0.0f ? 0.5f : -0.5f));
         if (rem < 0) rem = 0;
         if (rem > 100) rem = 100;
-        snprintf(ptxt, sizeof(ptxt), "%d%%", rem);
-        pcol = C_TEXT;
-        fcol = remaining_color(rem);
-        fw = (rem * WIN_BAR_W + 50) / 100;
-        if (rem > 0 && fw < 4) fw = 4;
+        snprintf(pout, psize, "%d%%", rem);
+        val = (rem > 0 && rem < 5) ? 5 : rem;
+        tier = remaining_tier(rem);
         if (w->resets_at > 0 && now_epoch > 0) {
-            fmt_reset(rtxt, sizeof(rtxt), w->resets_at - now_epoch);
+            fmt_reset(rout, rsize, w->resets_at - now_epoch);
         } else {
-            rtxt[0] = '\0';
+            rout[0] = '\0';
         }
     } else {
-        snprintf(ptxt, sizeof(ptxt), "--");
-        rtxt[0] = '\0';
+        snprintf(pout, psize, "--");
+        rout[0] = '\0';
     }
 
-    if (fw != wu->fill_w) {
-        wu->fill_w = fw;
-        lv_obj_set_width(wu->fill, fw);
+    if (tier != cu->bar_tier[idx]) {
+        if (cu->bar_tier[idx] >= 0) {
+            lv_obj_remove_style(cu->bar[idx], tier_style(cu->bar_tier[idx]), LV_PART_INDICATOR);
+        }
+        lv_obj_add_style(cu->bar[idx], tier_style(tier), LV_PART_INDICATOR);
+        cu->bar_tier[idx] = tier;
     }
-    if ((int)fcol != wu->fill_color) {
-        wu->fill_color = (int)fcol;
-        lv_obj_set_style_bg_color(wu->fill, lv_color_hex(fcol), 0);
-    }
-    set_text(wu->pct, wu->pct_txt, sizeof(wu->pct_txt), ptxt);
-    set_color(wu->pct, &wu->pct_color, pcol);
-    set_text(wu->reset, wu->reset_txt, sizeof(wu->reset_txt), rtxt);
-}
-
-static void set_card_ok_mode(card_ui_t *cu, bool ok) {
-    if (cu->ok_shown == (int)ok) return;
-    cu->ok_shown = ok ? 1 : 0;
-    show(cu->age, ok);
-    show(cu->err, !ok);
-    for (int j = 0; j < 2; j++) {
-        show(cu->win[j].lbl, ok);
-        show(cu->win[j].track, ok);
-        show(cu->win[j].pct, ok);
-        show(cu->win[j].reset, ok);
+    if (val != cu->bar_val[idx]) {
+        cu->bar_val[idx] = val;
+        lv_bar_set_value(cu->bar[idx], val, LV_ANIM_OFF);
     }
 }
 
@@ -285,23 +527,29 @@ static void refresh_card(card_ui_t *cu, const usage_provider_t *p, int64_t now_e
     set_card_ok_mode(cu, p->ok);
     if (!p->ok) {
         home_ascii_fold(p->error[0] ? p->error : "Unavailable", err, sizeof(err));
-        set_text(cu->err, cu->err_txt, sizeof(cu->err_txt), err);
+        set_text(cu->lbl, cu->err_txt, sizeof(cu->err_txt), err);
         return;
     }
 
-    uint32_t age_col = C_MUTED;
+    int stale = 0;
     if (p->updated_at > 0 && now_epoch > 0) {
         int64_t age_s = now_epoch - p->updated_at;
         fmt_age(age, sizeof(age), age_s);
-        if (age_s > STALE_AGE_S) age_col = C_WARN;
+        if (age_s > STALE_AGE_S) stale = 1;
     } else {
         age[0] = '\0';
     }
     set_text(cu->age, cu->age_txt, sizeof(cu->age_txt), age);
-    set_color(cu->age, &cu->age_color, age_col);
+    set_override_style(cu->age, &cu->age_warn, stale, &ST_TXT_WARN);
 
-    refresh_window(&cu->win[0], &p->five_hour, now_epoch);
-    refresh_window(&cu->win[1], &p->weekly, now_epoch);
+    char p0[8], p1[8], r0[12], r1[12], pbuf[16], rbuf[32];
+    refresh_card_bar(cu, 0, &p->five_hour, now_epoch, p0, sizeof(p0), r0, sizeof(r0));
+    refresh_card_bar(cu, 1, &p->weekly, now_epoch, p1, sizeof(p1), r1, sizeof(r1));
+    snprintf(pbuf, sizeof(pbuf), "%s\n%s", p0, p1);
+    snprintf(rbuf, sizeof(rbuf), "%s\n%s", r0, r1);
+    set_text(cu->pct, cu->pct_txt, sizeof(cu->pct_txt), pbuf);
+    set_override_style(cu->pct, &cu->pct_dim, (!p->five_hour.available && !p->weekly.available) ? 1 : 0, &ST_TXT_DIM);
+    set_text(cu->reset, cu->reset_txt, sizeof(cu->reset_txt), rbuf);
 }
 
 // ---------------------------------------------------------------------------
@@ -310,77 +558,54 @@ static void refresh_card(card_ui_t *cu, const usage_provider_t *p, int64_t now_e
 
 void usage_ui_build(lv_obj_t *screen) {
     memset(&s_ui, 0, sizeof(s_ui));
-    s_ui.title_color = -1;
-    s_ui.battery_color = -1;
-    s_ui.msg_head_color = -1;
     s_ui.mode = -1;
 
     // Status bar: title left, battery right, divider underneath.
-    s_ui.title = make_label(screen, &lv_font_montserrat_14, C_ACCENT, HOME_GUTTER + 4, HOME_STATUS_TEXT_Y, 136, 18,
-                            LV_TEXT_ALIGN_LEFT);
-    s_ui.battery = lv_label_create(screen);
-    lv_obj_set_style_text_font(s_ui.battery, &lv_font_montserrat_14, 0);
-    lv_label_set_text(s_ui.battery, "");
-    make_box(screen, C_DIVIDER, 0, HOME_GUTTER, HOME_STATUS_H, HOME_SCREEN_W - 2 * HOME_GUTTER, 1);
-
-    lv_obj_t *body = lv_obj_create(screen);
-    lv_obj_remove_style_all(body);
-    lv_obj_set_pos(body, 0, BODY_Y);
-    lv_obj_set_size(body, HOME_SCREEN_W, BODY_H);
-    lv_obj_remove_flag(body, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    s_ui.title = make_styled_label(screen, &ST_TITLE, LV_LABEL_LONG_CLIP, s_ui.title_txt);
+    s_ui.battery = make_styled_label(screen, &ST_BATT, LV_LABEL_LONG_CLIP, s_ui.battery_txt);
+    make_styled_obj(screen, &ST_DIV);
 
     // Whole-screen message widgets (no bridge / loading / unreachable before first fetch).
-    s_ui.msg_head = make_label(body, &lv_font_montserrat_20, C_TEXT, TEXT_X, 84, TEXT_W, 26, LV_TEXT_ALIGN_CENTER);
-    s_ui.msg_sub = make_label(body, &lv_font_montserrat_14, C_MUTED, TEXT_X, 122, TEXT_W, 0, LV_TEXT_ALIGN_CENTER);
+    s_ui.msg_head = make_styled_label(screen, &ST_MSG_HEAD, LV_LABEL_LONG_CLIP, s_ui.msg_head_txt);
+    s_ui.msg_sub = make_styled_label(screen, &ST_MSG_SUB, LV_LABEL_LONG_WRAP, s_ui.msg_sub_txt);
     show(s_ui.msg_head, false);
     show(s_ui.msg_sub, false);
 
-    // Three provider cards.
-    static const char *const WIN_LABELS[2] = { "5h", "Wk" };
-    static const int32_t WIN_Y[2] = { CARD_WIN0_Y, CARD_WIN1_Y };
+    // Three provider cards directly on `screen` (no wrapper body container).
     for (int i = 0; i < USAGE_PROVIDER_MAX; i++) {
         card_ui_t *cu = &s_ui.cards[i];
-        cu->age_color = -1;
         cu->ok_shown = -1;
-        cu->card = make_box(body, C_CARD, 10, CARD_X, CARD_Y0 + i * CARD_PITCH, CARD_W, CARD_H);
-        cu->name = make_label(cu->card, &lv_font_montserrat_14, C_TEXT, CARD_PAD_X, CARD_HEAD_Y, 132, 18,
-                              LV_TEXT_ALIGN_LEFT);
-        cu->age = make_label(cu->card, &lv_font_montserrat_14, C_MUTED, 146, CARD_HEAD_Y, 64, 18, LV_TEXT_ALIGN_RIGHT);
-        cu->err = make_label(cu->card, &lv_font_montserrat_14, C_MUTED, CARD_PAD_X, CARD_ERR_Y, CARD_W - 2 * CARD_PAD_X,
-                             36, LV_TEXT_ALIGN_LEFT);
-        show(cu->err, false);
+        cu->bar_val[0] = cu->bar_val[1] = -1;
+        cu->bar_tier[0] = cu->bar_tier[1] = -1;
+
+        cu->card = make_styled_obj(screen, &ST_CARD);
+        if (i > 0) lv_obj_set_y(cu->card, CARD_Y0 + i * CARD_PITCH);
+        cu->name = make_styled_label(cu->card, &ST_NAME, LV_LABEL_LONG_CLIP, cu->name_txt);
+        cu->age = make_styled_label(cu->card, &ST_AGE, LV_LABEL_LONG_CLIP, cu->age_txt);
+        cu->lbl = make_styled_label(cu->card, &ST_LBL, LV_LABEL_LONG_CLIP, "5h\nWk");
 
         for (int j = 0; j < 2; j++) {
-            win_ui_t *wu = &cu->win[j];
-            wu->pct_color = -1;
-            wu->fill_w = -1;
-            wu->fill_color = -1;
-            wu->lbl = make_label(cu->card, &lv_font_montserrat_14, C_MUTED, WIN_LBL_X, WIN_Y[j], 24, 18,
-                                 LV_TEXT_ALIGN_LEFT);
-            lv_label_set_text(wu->lbl, WIN_LABELS[j]);
-            wu->track = make_box(cu->card, C_DIVIDER, 4, WIN_BAR_X, WIN_Y[j] + 4, WIN_BAR_W, WIN_BAR_H);
-            wu->fill = make_box(wu->track, C_ACCENT, 4, 0, 0, 0, WIN_BAR_H);
-            wu->pct = make_label(cu->card, &lv_font_montserrat_14, C_TEXT, WIN_PCT_X, WIN_Y[j], WIN_PCT_W, 18,
-                                 LV_TEXT_ALIGN_RIGHT);
-            wu->reset = make_label(cu->card, &lv_font_montserrat_14, C_MUTED, WIN_RESET_X, WIN_Y[j], WIN_RESET_W, 18,
-                                   LV_TEXT_ALIGN_RIGHT);
+            lv_obj_t *b = lv_bar_create(cu->card);
+            lv_obj_remove_style_all(b);
+            lv_obj_add_style(b, j == 0 ? &ST_BAR0 : &ST_BAR1, LV_PART_MAIN);
+            lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+            lv_bar_set_range(b, 0, 100);
+            lv_bar_set_value(b, 0, LV_ANIM_OFF);
+            cu->bar[j] = b;
         }
+        cu->pct = make_styled_label(cu->card, &ST_PCT, LV_LABEL_LONG_CLIP, cu->pct_txt);
+        cu->reset = make_styled_label(cu->card, &ST_RESET, LV_LABEL_LONG_CLIP, cu->reset_txt);
         show(cu->card, false);
     }
 
     // Hint bar: shared 3-column bar.
     static const char *const KEYS[3] = { "UP", "OK", "DOWN" };
-    lv_obj_t *bar = make_box(screen, C_HINT_BG, 0, 0, HOME_HINTS_Y, HOME_SCREEN_W, HOME_HINTS_H);
-    lv_obj_set_style_border_color(bar, lv_color_hex(C_DIVIDER), 0);
-    lv_obj_set_style_border_width(bar, 1, 0);
-    lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_t *bar = make_styled_obj(screen, &ST_HINT_BAR);
     for (int i = 0; i < 3; i++) {
-        lv_obj_t *k = make_label(bar, &lv_font_montserrat_14, C_ACCENT, i * HOME_HINT_COL_W, 4, HOME_HINT_COL_W, 18,
-                                 LV_TEXT_ALIGN_CENTER);
-        lv_label_set_text(k, KEYS[i]);
-        lv_obj_t *a = make_label(bar, &lv_font_montserrat_14, C_TEXT, i * HOME_HINT_COL_W, 22, HOME_HINT_COL_W, 18,
-                                 LV_TEXT_ALIGN_CENTER);
-        lv_label_set_text(a, "-");
+        lv_obj_t *k = make_styled_label(bar, &ST_HINT_KEY, LV_LABEL_LONG_CLIP, KEYS[i]);
+        if (i > 0) lv_obj_set_x(k, i * HOME_HINT_COL_W);
+        lv_obj_t *a = make_styled_label(bar, &ST_HINT_ACT, LV_LABEL_LONG_CLIP, i == 1 ? s_ui.ok_txt : "-");
+        if (i > 0) lv_obj_set_x(a, i * HOME_HINT_COL_W);
         if (i == 1) s_ui.ok_hint = a;
     }
 }
@@ -395,13 +620,9 @@ void usage_ui_refresh(int64_t now_us) {
     usage_get_status(&st);
 
     bool offline = st.configured && (st.offline || !net.wifi_connected);
-    if (offline) {
-        set_text(s_ui.title, s_ui.title_txt, sizeof(s_ui.title_txt), "AI USAGE " HOME_SEP " Offline");
-        set_color(s_ui.title, &s_ui.title_color, C_WARN);
-    } else {
-        set_text(s_ui.title, s_ui.title_txt, sizeof(s_ui.title_txt), "AI USAGE");
-        set_color(s_ui.title, &s_ui.title_color, C_ACCENT);
-    }
+    set_text(s_ui.title, s_ui.title_txt, sizeof(s_ui.title_txt),
+             offline ? "AI USAGE " HOME_SEP " Offline" : "AI USAGE");
+    set_override_style(s_ui.title, &s_ui.title_warn, offline ? 1 : 0, &ST_TXT_WARN);
 
     set_text(s_ui.ok_hint, s_ui.ok_txt, sizeof(s_ui.ok_txt), st.configured ? "Refresh" : "-");
 
@@ -417,22 +638,22 @@ void usage_ui_refresh(int64_t now_us) {
 
     if (!show_cards) {
         const char *head = "Loading...";
-        uint32_t hcol = C_TEXT;
+        int warn = 0;
         const char *sub = "Connecting to bridge";
         if (!st.configured) {
             head = "No bridge set";
             sub = "Set the bridge address\nin Setup";
         } else if (!net.wifi_connected) {
             head = "Offline";
-            hcol = C_WARN;
+            warn = 1;
             sub = "Connect Wi-Fi to load\nusage data";
         } else if (st.offline) {
             head = "Bridge unreachable";
-            hcol = C_WARN;
+            warn = 1;
             sub = "Check usage_bridge.py\nor Setup address";
         }
         set_text(s_ui.msg_head, s_ui.msg_head_txt, sizeof(s_ui.msg_head_txt), head);
-        set_color(s_ui.msg_head, &s_ui.msg_head_color, hcol);
+        set_override_style(s_ui.msg_head, &s_ui.msg_warn, warn, &ST_TXT_WARN);
         set_text(s_ui.msg_sub, s_ui.msg_sub_txt, sizeof(s_ui.msg_sub_txt), sub);
         return;
     }
