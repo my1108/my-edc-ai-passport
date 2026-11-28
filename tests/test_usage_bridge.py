@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from usage_bridge import (
-    AntigravityAdapter, CodexAdapter, antigravity_access_token, antigravity_provider,
-    claude_provider, make_handler, post_antigravity,
+    AntigravityAdapter, CodexAdapter, antigravity_access_token, antigravity_legacy_quota,
+    antigravity_summary_quotas, claude_provider, make_handler, post_antigravity,
 )
 
 FIXTURES = ROOT / "tests" / "fixtures" / "usage"
@@ -106,12 +106,15 @@ class UsageBridgeTest(unittest.TestCase):
 
     def test_antigravity_rate_limits_fetches_including_failures(self):
         credential = (FIXTURES / "antigravity-credential.json").read_bytes()
-        quota = json.loads((FIXTURES / "antigravity-quota.json").read_bytes())
+        quota = json.loads((FIXTURES / "antigravity-summary.json").read_bytes())
         with (
             patch("usage_bridge.read_antigravity_credential", return_value=credential) as read_credential,
-            patch("usage_bridge.post_antigravity", side_effect=[(401, {}), (200, quota)]) as request,
+            patch("usage_bridge.read_antigravity_project", return_value="fixture-project"),
+            patch("usage_bridge.post_antigravity",
+                  side_effect=[(401, {}), (401, {}), (200, quota), (500, {})]) as request,
             patch("usage_bridge.time.time", return_value=1795865400),
             patch("usage_bridge.time.monotonic", side_effect=[100, 101, 399.9, 400, 401]),
+            patch("builtins.print") as log,
         ):
             adapter = AntigravityAdapter()
             expired = adapter.read()
@@ -122,12 +125,15 @@ class UsageBridgeTest(unittest.TestCase):
             self.assertIs(adapter.read(), fresh)
         self.assertEqual(read_credential.call_count, 2)
         self.assertEqual(request.call_args_list, [
+            call("fixture-access", "fixture-project"),
             call("fixture-access"),
+            call("fixture-access", "fixture-project"),
             call("fixture-access"),
         ])
+        log.assert_called_once_with("Antigravity quota sources: 5h=3p, weekly=3p", flush=True)
         self.assertEqual(fresh["updated_at"], 1795865400)
-        self.assertEqual(fresh["five_hour"], {"used_percent": 77.0, "resets_at": 1795877089})
-        self.assertIsNone(fresh["weekly"])
+        self.assertEqual(fresh["five_hour"], {"used_percent": 10.0, "resets_at": 0})
+        self.assertEqual(fresh["weekly"], {"used_percent": 18.0, "resets_at": 0})
         self.assertNotIn("fixture-access", json.dumps(fresh))
 
     def test_antigravity_request_is_one_post_to_google(self):
@@ -147,19 +153,92 @@ class UsageBridgeTest(unittest.TestCase):
             )
             connection.close.assert_called_once()
 
+            summary = (FIXTURES / "antigravity-summary.json").read_bytes()
+            response.read.return_value = summary
+            self.assertEqual(post_antigravity("fixture-access", "fixture-project"), (200, json.loads(summary)))
+            _, route, payload, _ = connection.request.call_args.args
+            self.assertEqual(route, "/v1internal:retrieveUserQuotaSummary")
+            self.assertEqual(json.loads(payload), {"project": "fixture-project"})
+
             response.status = 302
             self.assertEqual(post_antigravity("fixture-access"), (302, {}))
-            self.assertEqual(connect.call_count, 2)  # the redirect was not followed
+            self.assertEqual(connect.call_count, 3)  # the redirect was not followed
+
+    def test_antigravity_summary_chooses_each_windows_lowest_remaining(self):
+        summary = json.loads((FIXTURES / "antigravity-summary.json").read_bytes())
+        summary["buckets"] = [
+            {"bucketId": "gemini-5h", "remainingFraction": 0.52, "resetTime": "2026-12-05T00:00:00Z"},
+            {"window": "weekly", "remainingFraction": 0.61, "resetTime": "2026-11-28T16:10:49Z"},
+            {"bucketId": "other-weekly", "remainingFraction": 0.2, "disabled": True},
+            {"window": "daily", "remainingFraction": 0.1},
+        ]
+        quotas = antigravity_summary_quotas(summary)
+        self.assertEqual(quotas["five_hour"].as_window(), {"used_percent": 48.0, "resets_at": 1796428800})
+        self.assertEqual(quotas["weekly"].as_window(), {"used_percent": 39.0, "resets_at": 1795882249})
+
+    def test_antigravity_uses_lower_five_hour_fraction_and_its_reset(self):
+        credential = (FIXTURES / "antigravity-credential.json").read_bytes()
+        legacy = json.loads((FIXTURES / "antigravity-quota.json").read_bytes())
+        summary = json.loads((FIXTURES / "antigravity-summary.json").read_bytes())
+        for fraction, group, used, reset in (
+            (0.9, "gemini", 28.1, 1795882249),
+            (0.3, "3p", 70.0, 0),
+        ):
+            with (
+                self.subTest(winner=group),
+                patch("usage_bridge.read_antigravity_credential", return_value=credential),
+                patch("usage_bridge.read_antigravity_project", return_value="fixture-project"),
+                patch("usage_bridge.post_antigravity", side_effect=[(200, summary), (200, legacy)]) as request,
+                patch("usage_bridge.time.time", return_value=1795865400),
+                patch("builtins.print") as log,
+            ):
+                summary["groups"][0]["buckets"][1]["remainingFraction"] = fraction
+                reading = AntigravityAdapter().read()
+                self.assertTrue(reading["ok"])
+                self.assertEqual(reading["five_hour"], {"used_percent": used, "resets_at": reset})
+                self.assertEqual(reading["weekly"], {"used_percent": 18.0, "resets_at": 0})
+                self.assertEqual(request.call_count, 2)
+                log.assert_called_once_with(f"Antigravity quota sources: 5h={group}, weekly=3p", flush=True)
+
+    def test_antigravity_falls_back_to_legacy_when_summary_fails(self):
+        credential = (FIXTURES / "antigravity-credential.json").read_bytes()
+        legacy = json.loads((FIXTURES / "antigravity-quota.json").read_bytes())
+        with (
+            patch("usage_bridge.read_antigravity_credential", return_value=credential),
+            patch("usage_bridge.read_antigravity_project", return_value="fixture-project"),
+            patch("usage_bridge.post_antigravity", side_effect=[(404, {}), (200, legacy)]) as request,
+            patch("usage_bridge.time.time", return_value=1795865400),
+            patch("builtins.print"),
+        ):
+            reading = AntigravityAdapter().read()
+        self.assertEqual(request.call_args_list, [call("fixture-access", "fixture-project"), call("fixture-access")])
+        self.assertEqual(reading["five_hour"], {"used_percent": 77.0, "resets_at": 1795877089})
+        self.assertIsNone(reading["weekly"])
+
+    def test_antigravity_errors_when_both_responses_are_unusable(self):
+        credential = (FIXTURES / "antigravity-credential.json").read_bytes()
+        for summary, legacy, error in (
+            ((500, {}), (503, {}), "quota unavailable"),
+            ((200, {}), (200, {}), "no quota data"),
+        ):
+            with (
+                self.subTest(error=error),
+                patch("usage_bridge.read_antigravity_credential", return_value=credential),
+                patch("usage_bridge.read_antigravity_project", return_value="fixture-project"),
+                patch("usage_bridge.post_antigravity", side_effect=[summary, legacy]) as request,
+                patch("usage_bridge.time.time", return_value=1795865400),
+            ):
+                reading = AntigravityAdapter().read()
+                self.assertFalse(reading["ok"])
+                self.assertEqual(reading["error"], error)
+                self.assertEqual(request.call_count, 2)
 
     def test_antigravity_ignores_untimed_or_invalid_buckets(self):
         for data in ({}, {"buckets": {}}, {"buckets": [
             {"remainingFraction": 0}, {"remainingFraction": 1.5, "resetTime": "2026-11-28T16:10:49Z"},
         ]}):
             with self.subTest(data=data):
-                reading = antigravity_provider(data, 1795865400)
-                self.assertEqual(reading["error"], "no quota data")
-                self.assertIsNone(reading["five_hour"])
-                self.assertIsNone(reading["weekly"])
+                self.assertIsNone(antigravity_legacy_quota(data))
 
     def test_antigravity_credential_expiry_and_missing_data(self):
         credential = (FIXTURES / "antigravity-credential.json").read_bytes() + b"\0"

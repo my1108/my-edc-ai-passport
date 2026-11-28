@@ -8,9 +8,9 @@
 // The end of year 9999 fits exactly in a double and in int64_t.
 #define MAX_EPOCH 253402300799.0
 
-static bool epoch(const char *json, const char *key, int64_t *out) {
+static bool epoch(const char *json, const char *key, int minimum, int64_t *out) {
     double value;
-    if (!home_json_number(json, key, &value) || !(value >= 1 && value <= MAX_EPOCH)) return false;
+    if (!home_json_number(json, key, &value) || !(value >= minimum && value <= MAX_EPOCH)) return false;
     *out = (int64_t)value;
     return value == (double)*out;
 }
@@ -20,7 +20,7 @@ static bool parse_window(const char *json, const char *key, usage_window_t *out)
     const char *window = home_json_value(json, key);
     double used;
     if (!window || *window != '{' || !home_json_number(window, "used_percent", &used) ||
-        !(used >= 0 && used <= 100) || !epoch(window, "resets_at", &out->resets_at)) {
+        !(used >= 0 && used <= 100) || !epoch(window, "resets_at", 0, &out->resets_at)) {
         return false;
     }
     out->used_percent = (float)used;
@@ -40,7 +40,7 @@ static bool parse_provider(const char *json, usage_provider_t *out) {
     } else if (!home_json_string(json, "error", out->error, sizeof(out->error)) || !out->error[0]) {
         return false;
     }
-    if (!home_json_null(json, "updated_at") && !epoch(json, "updated_at", &out->updated_at)) {
+    if (!home_json_null(json, "updated_at") && !epoch(json, "updated_at", 1, &out->updated_at)) {
         return false;
     }
     return parse_window(json, "five_hour", &out->five_hour) && parse_window(json, "weekly", &out->weekly);
@@ -56,7 +56,7 @@ bool usage_json_parse(const char *json, size_t len, usage_snapshot_t *out) {
     usage_snapshot_t parsed = {0};
     double version;
     if (!home_json_valid(text) || !home_json_number(text, "schema_version", &version) || version != 1 ||
-        !epoch(text, "generated_at", &parsed.generated_at)) {
+        !epoch(text, "generated_at", 1, &parsed.generated_at)) {
         return false;
     }
 

@@ -208,12 +208,24 @@ def antigravity_access_token(blob: bytes | None, now: float) -> str | None:
     return access
 
 
-def post_antigravity(access: str) -> tuple[int, dict]:
+def read_antigravity_project() -> str | None:
+    path = Path.home() / ".gemini" / "antigravity-cli" / "cache" / "default_project_id.txt"
+    try:
+        with path.open(encoding="utf-8") as source:
+            project = source.read(257)
+    except (OSError, UnicodeError):
+        return None
+    return (project.strip() or None) if len(project) <= 256 else None
+
+
+def post_antigravity(access: str, project: str | None = None) -> tuple[int, dict]:
     headers = {"Authorization": f"Bearer {access}", "Content-Type": "application/json",
                "User-Agent": "antigravity"}
+    route, body = (("/v1internal:retrieveUserQuotaSummary", json.dumps({"project": project}).encode("ascii"))
+                   if project else ("/v1internal:retrieveUserQuota", b"{}"))
     try:
         with closing(http.client.HTTPSConnection(ANTIGRAVITY_HOST, timeout=ANTIGRAVITY_TIMEOUT)) as connection:
-            connection.request("POST", "/v1internal:retrieveUserQuota", b"{}", headers)
+            connection.request("POST", route, body, headers)
             response = connection.getresponse()
             if response.status != 200:
                 return response.status, {}
@@ -225,20 +237,73 @@ def post_antigravity(access: str) -> tuple[int, dict]:
     return 0, {}
 
 
-def antigravity_provider(data: dict, observed: int) -> dict:
+class AntigravityQuota(NamedTuple):
+    remaining: float
+    resets_at: int
+    group: str
+
+    def priority(self) -> tuple[float, bool, int]:
+        # Prefer a known reset when equal fractions occur in several buckets.
+        return self.remaining, self.resets_at == 0, self.resets_at
+
+    def as_window(self) -> dict:
+        return {"used_percent": round(100 * (1 - self.remaining), 1), "resets_at": self.resets_at}
+
+
+def antigravity_group(identifier: object) -> str:
+    if isinstance(identifier, str):
+        if identifier.startswith("gemini-"):
+            return "gemini"
+        if identifier.startswith(("3p-", "claude-", "gpt-")):
+            return "3p"
+    return "other"
+
+
+def antigravity_legacy_quota(data: dict, gemini_only: bool = False) -> AntigravityQuota | None:
     timed = []
     buckets = data.get("buckets")
     for entry in buckets if isinstance(buckets, list) else ():
         quota = object_or_empty(entry)
         remaining = quota.get("remainingFraction")
         reset = iso_epoch(quota.get("resetTime"))
+        group = antigravity_group(quota.get("modelId"))
+        if gemini_only and group != "gemini":
+            continue
         if type(remaining) in (int, float) and 0 <= remaining <= 1 and reset is not None:
-            timed.append((remaining, reset))
-    if not timed:
-        return provider("antigravity", "Antigravity", error="no quota data")
-    remaining, reset = min(timed)
-    return provider("antigravity", "Antigravity", updated_at=observed,
-                    five_hour=window(round(100 * (1 - remaining), 1), reset))
+            timed.append(AntigravityQuota(remaining, reset, group))
+    return min(timed, key=AntigravityQuota.priority, default=None)
+
+
+def antigravity_summary_quotas(data: dict) -> dict[str, AntigravityQuota]:
+    kinds = {"5h": "five_hour", "weekly": "weekly"}
+    selected = {}
+    groups = data.get("groups")
+    containers = [data]
+    if isinstance(groups, list):
+        containers.extend(object_or_empty(group) for group in groups)
+
+    for container in containers:
+        entries = container.get("buckets")
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            bucket = object_or_empty(entry)
+            label = bucket.get("window")
+            kind = kinds.get(label.casefold()) if isinstance(label, str) else None
+            bucket_id = bucket.get("bucketId")
+            if kind is None and isinstance(bucket_id, str):
+                kind = kinds.get(bucket_id.rsplit("-", 1)[-1].casefold())
+            fraction = bucket.get("remainingFraction")
+            if kind is None or bucket.get("disabled") is True or type(fraction) not in (int, float):
+                continue
+            reset_time = bucket.get("resetTime")
+            reset = 0 if reset_time is None else iso_epoch(reset_time)
+            if not 0 <= fraction <= 1 or reset is None:
+                continue
+            candidate = AntigravityQuota(fraction, reset, antigravity_group(bucket_id))
+            if kind not in selected or candidate.priority() < selected[kind].priority():
+                selected[kind] = candidate
+    return selected
 
 
 class AntigravityAdapter:
@@ -261,10 +326,30 @@ class AntigravityAdapter:
         if not access:
             return provider("antigravity", "Antigravity", error=ANTIGRAVITY_REFRESH_ERROR)
 
-        status, data = post_antigravity(access)
-        if status == 200:
-            return antigravity_provider(data, int(time.time()))
-        error = ANTIGRAVITY_REFRESH_ERROR if status == 401 else "quota unavailable"
+        project = read_antigravity_project()
+        summary_status, summary = post_antigravity(access, project) if project else (0, {})
+        quotas = antigravity_summary_quotas(summary) if summary_status == 200 else {}
+        legacy_status, legacy = post_antigravity(access)
+        if legacy_status == 200:
+            # The summary is authoritative for third-party models. Supplement
+            # its five-hour window with legacy Gemini quota.
+            short = quotas.get("five_hour")
+            legacy_short = antigravity_legacy_quota(legacy, gemini_only=short is not None)
+            if legacy_short and (short is None or legacy_short.priority() < short.priority()):
+                quotas["five_hour"] = legacy_short
+
+        if quotas:
+            labels = {"five_hour": "5h", "weekly": "weekly"}
+            groups = ", ".join(f"{label}={quotas[kind].group}" for kind, label in labels.items() if kind in quotas)
+            print(f"Antigravity quota sources: {groups}", flush=True)
+            return provider("antigravity", "Antigravity", updated_at=int(time.time()),
+                            **{kind: quota.as_window() for kind, quota in quotas.items()})
+
+        statuses = (summary_status, legacy_status)
+        if 401 in statuses:
+            error = ANTIGRAVITY_REFRESH_ERROR
+        else:
+            error = "no quota data" if 200 in statuses else "quota unavailable"
         return provider("antigravity", "Antigravity", error=error)
 
 

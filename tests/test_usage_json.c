@@ -43,10 +43,24 @@ static void reject(const char *text, size_t size) {
     assert(snapshot.generated_at == 123 && snapshot.provider_count == 2);
 }
 
+static void test_unknown_reset(void) {
+    static const char data[] =
+        "{\"schema_version\":1,\"generated_at\":1795880000,\"providers\":["
+        "{\"id\":\"antigravity\",\"name\":\"Antigravity\",\"ok\":true,\"error\":null,"
+        "\"updated_at\":1795879000,\"five_hour\":null,"
+        "\"weekly\":{\"used_percent\":25,\"resets_at\":0}}]}";
+    usage_snapshot_t snapshot;
+    assert(usage_json_parse(data, sizeof(data) - 1, &snapshot));
+    assert(snapshot.provider_count == 1);
+    const usage_window_t *weekly = &snapshot.providers[0].weekly;
+    assert(weekly->available && weekly->used_percent == 25.f && weekly->resets_at == 0);
+}
+
 static void test_invalid(void) {
     static const char *const invalid[] = {
         "",
         "null",
+        "{\"schema_version\":1,\"generated_at\":0,\"providers\":[]}",
         "{\"schema_version\":2,\"generated_at\":1,\"providers\":[]}",
         "{\"schema_version\":1,\"generated_at\":1.5,\"providers\":[]}",
         "{\"schema_version\":1,\"generated_at\":1e999,\"providers\":[]}",
@@ -61,6 +75,9 @@ static void test_invalid(void) {
         "{\"schema_version\":1,\"generated_at\":1,\"providers\":[{\"id\":\"codex\",\"name\":\"Codex\","
         "\"ok\":true,\"error\":null,\"updated_at\":null,\"five_hour\":null,"
         "\"weekly\":{\"used_percent\":101,\"resets_at\":123}}]}",
+        "{\"schema_version\":1,\"generated_at\":1,\"providers\":[{\"id\":\"antigravity\",\"name\":\"Antigravity\","
+        "\"ok\":true,\"error\":null,\"updated_at\":1,\"five_hour\":null,"
+        "\"weekly\":{\"used_percent\":25,\"resets_at\":-1}}]}",
     };
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
         reject(invalid[i], strlen(invalid[i]));
@@ -78,6 +95,7 @@ static void test_invalid(void) {
 
 int main(void) {
     test_valid();
+    test_unknown_reset();
     test_invalid();
     puts("usage JSON tests: PASS");
     return 0;

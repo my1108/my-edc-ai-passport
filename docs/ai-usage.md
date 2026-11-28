@@ -37,13 +37,16 @@ the port on that network. The bridge uses HTTP on the chosen interface and
 returns numeric usage readings and short status messages at `GET /usage`.
 Keep it on a network you trust.
 
+A quota window with `resets_at: 0` has a usage reading and an unknown reset
+time. The app shows the percentage and leaves the countdown blank.
+
 ## Data sources
 
 | Provider | Source |
 | --- | --- |
 | Codex | The latest matching token count event in local `~/.codex/sessions/` rollouts. The event timestamp is the reading time. Use `--codex-home` if your session files live elsewhere. |
 | Claude Code | `cachedUsageUtilization` in `~/.claude.json`. The cache refreshes while Claude Code is in use, and its `fetchedAtMs` timestamp determines the reading age. Use `--claude-config` for a different file. |
-| Antigravity | Optional on Windows. The bridge shows the most constrained timed quota bucket as the 5-hour reading. The response has no separate weekly value, so weekly displays `--`. |
+| Antigravity | Optional on Windows. The 5-hour reading uses the lower remaining quota from the legacy Gemini buckets and the labeled summary buckets. The weekly reading uses the lowest remaining quota available in the summary’s weekly buckets. |
 
 The Claude Code cache is undocumented and can disappear. The bridge displays
 `no cached usage` if it cannot read a quota from it. Claude Code also offers
@@ -53,10 +56,14 @@ fields provide an alternative way to view the limits. [Claude Code statusline](h
 
 To enable Antigravity, run the bridge as the Windows user who signed into
 Antigravity and add `--antigravity` to the startup command. The bridge uses the
-existing access token from Windows Credential Manager in memory for at most
-one HTTPS quota request to Google per five minutes. Open Antigravity to
-refresh an expired sign-in. This uses an undocumented Google internal endpoint
-that may change or stop working.
+existing access token from Windows Credential Manager in memory for up to two
+HTTPS quota requests to Google per five minutes. The quota summary uses
+Antigravity's cached project ID. When the summary is unavailable, the bridge
+can still show the legacy 5-hour reading. Open Antigravity to refresh an
+expired sign-in. The internal endpoints may change or stop working.
+
+If you already use AI Usage on a Passport, update its firmware before
+restarting the bridge with this version so it can read unknown reset times.
 
 Provider data failures appear on the affected card. The Passport receives
 percentages, timestamps, provider labels, and short errors. Account details
