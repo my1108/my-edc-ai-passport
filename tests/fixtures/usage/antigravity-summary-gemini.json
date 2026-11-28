@@ -1,0 +1,16 @@
+{
+  "groups": [
+    {
+      "buckets": [
+        {"bucketId": "gemini-weekly", "window": "weekly", "remainingFraction": 0.82},
+        {"bucketId": "gemini-5h", "window": "5h", "remainingFraction": 0.11}
+      ]
+    },
+    {
+      "buckets": [
+        {"bucketId": "3p-weekly", "window": "weekly", "remainingFraction": 0.16},
+        {"bucketId": "3p-5h", "window": "5h", "remainingFraction": 0.05}
+      ]
+    }
+  ]
+}

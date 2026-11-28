@@ -46,7 +46,7 @@ time. The app shows the percentage and leaves the countdown blank.
 | --- | --- |
 | Codex | The latest matching token count event in local `~/.codex/sessions/` rollouts. The event timestamp is the reading time. Use `--codex-home` if your session files live elsewhere. |
 | Claude Code | `cachedUsageUtilization` in `~/.claude.json`. The cache refreshes while Claude Code is in use, and its `fetchedAtMs` timestamp determines the reading age. Use `--claude-config` for a different file. |
-| Antigravity | Optional on Windows. The 5-hour reading uses the lower remaining quota from the legacy Gemini buckets and the labeled summary buckets. The weekly reading uses the lowest remaining quota available in the summary’s weekly buckets. |
+| Antigravity | Optional on Windows. The card shows Gemini usage. The 5-hour reading uses the Gemini model bucket with the least remaining quota and a reset time. The weekly reading uses the labeled Gemini weekly buckets in the quota summary. Weekly displays `--` when the summary has no Gemini weekly bucket. |
 
 The Claude Code cache is undocumented and can disappear. The bridge displays
 `no cached usage` if it cannot read a quota from it. Claude Code also offers
@@ -59,7 +59,7 @@ Antigravity and add `--antigravity` to the startup command. The bridge uses the
 existing access token from Windows Credential Manager in memory for up to two
 HTTPS quota requests to Google per five minutes. The quota summary uses
 Antigravity's cached project ID. When the summary is unavailable, the bridge
-can still show the legacy 5-hour reading. Open Antigravity to refresh an
+can still show the Gemini 5-hour reading. Open Antigravity to refresh an
 expired sign-in. The internal endpoints may change or stop working.
 
 If you already use AI Usage on a Passport, update its firmware before

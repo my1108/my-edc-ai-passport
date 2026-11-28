@@ -240,7 +240,6 @@ def post_antigravity(access: str, project: str | None = None) -> tuple[int, dict
 class AntigravityQuota(NamedTuple):
     remaining: float
     resets_at: int
-    group: str
 
     def priority(self) -> tuple[float, bool, int]:
         # Prefer a known reset when equal fractions occur in several buckets.
@@ -250,33 +249,26 @@ class AntigravityQuota(NamedTuple):
         return {"used_percent": round(100 * (1 - self.remaining), 1), "resets_at": self.resets_at}
 
 
-def antigravity_group(identifier: object) -> str:
-    if isinstance(identifier, str):
-        if identifier.startswith("gemini-"):
-            return "gemini"
-        if identifier.startswith(("3p-", "claude-", "gpt-")):
-            return "3p"
-    return "other"
+def is_gemini_quota(identifier: object) -> bool:
+    return isinstance(identifier, str) and identifier.casefold().startswith("gemini-")
 
 
-def antigravity_legacy_quota(data: dict, gemini_only: bool = False) -> AntigravityQuota | None:
+def antigravity_legacy_quota(data: dict) -> AntigravityQuota | None:
     timed = []
     buckets = data.get("buckets")
     for entry in buckets if isinstance(buckets, list) else ():
         quota = object_or_empty(entry)
+        if not is_gemini_quota(quota.get("modelId")):
+            continue
         remaining = quota.get("remainingFraction")
         reset = iso_epoch(quota.get("resetTime"))
-        group = antigravity_group(quota.get("modelId"))
-        if gemini_only and group != "gemini":
-            continue
         if type(remaining) in (int, float) and 0 <= remaining <= 1 and reset is not None:
-            timed.append(AntigravityQuota(remaining, reset, group))
+            timed.append(AntigravityQuota(remaining, reset))
     return min(timed, key=AntigravityQuota.priority, default=None)
 
 
-def antigravity_summary_quotas(data: dict) -> dict[str, AntigravityQuota]:
-    kinds = {"5h": "five_hour", "weekly": "weekly"}
-    selected = {}
+def antigravity_summary_weekly(data: dict) -> AntigravityQuota | None:
+    selected = None
     groups = data.get("groups")
     containers = [data]
     if isinstance(groups, list):
@@ -289,20 +281,19 @@ def antigravity_summary_quotas(data: dict) -> dict[str, AntigravityQuota]:
         for entry in entries:
             bucket = object_or_empty(entry)
             label = bucket.get("window")
-            kind = kinds.get(label.casefold()) if isinstance(label, str) else None
-            bucket_id = bucket.get("bucketId")
-            if kind is None and isinstance(bucket_id, str):
-                kind = kinds.get(bucket_id.rsplit("-", 1)[-1].casefold())
+            if (not is_gemini_quota(bucket.get("bucketId"))
+                    or not isinstance(label, str) or label.casefold() != "weekly"):
+                continue
             fraction = bucket.get("remainingFraction")
-            if kind is None or bucket.get("disabled") is True or type(fraction) not in (int, float):
+            if bucket.get("disabled") is True or type(fraction) not in (int, float):
                 continue
             reset_time = bucket.get("resetTime")
             reset = 0 if reset_time is None else iso_epoch(reset_time)
             if not 0 <= fraction <= 1 or reset is None:
                 continue
-            candidate = AntigravityQuota(fraction, reset, antigravity_group(bucket_id))
-            if kind not in selected or candidate.priority() < selected[kind].priority():
-                selected[kind] = candidate
+            candidate = AntigravityQuota(fraction, reset)
+            if selected is None or candidate.priority() < selected.priority():
+                selected = candidate
     return selected
 
 
@@ -328,22 +319,19 @@ class AntigravityAdapter:
 
         project = read_antigravity_project()
         summary_status, summary = post_antigravity(access, project) if project else (0, {})
-        quotas = antigravity_summary_quotas(summary) if summary_status == 200 else {}
+        weekly = antigravity_summary_weekly(summary) if summary_status == 200 else None
         legacy_status, legacy = post_antigravity(access)
-        if legacy_status == 200:
-            # The summary is authoritative for third-party models. Supplement
-            # its five-hour window with legacy Gemini quota.
-            short = quotas.get("five_hour")
-            legacy_short = antigravity_legacy_quota(legacy, gemini_only=short is not None)
-            if legacy_short and (short is None or legacy_short.priority() < short.priority()):
-                quotas["five_hour"] = legacy_short
+        five_hour = antigravity_legacy_quota(legacy) if legacy_status == 200 else None
 
-        if quotas:
-            labels = {"five_hour": "5h", "weekly": "weekly"}
-            groups = ", ".join(f"{label}={quotas[kind].group}" for kind, label in labels.items() if kind in quotas)
+        if five_hour or weekly:
+            readings = (("5h", five_hour), ("weekly", weekly))
+            groups = ", ".join(f"{label}=gemini" for label, quota in readings if quota)
             print(f"Antigravity quota sources: {groups}", flush=True)
-            return provider("antigravity", "Antigravity", updated_at=int(time.time()),
-                            **{kind: quota.as_window() for kind, quota in quotas.items()})
+            return provider(
+                "antigravity", "Antigravity", updated_at=int(time.time()),
+                five_hour=five_hour.as_window() if five_hour else None,
+                weekly=weekly.as_window() if weekly else None,
+            )
 
         statuses = (summary_status, legacy_status)
         if 401 in statuses:

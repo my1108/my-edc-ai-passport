@@ -29,11 +29,11 @@
 | --- | --- |
 | Codex | 读取本地 `~/.codex/sessions/` 日志中最新的匹配计数事件，以事件时间作为读取时间。会话文件存放在其他目录时，可使用 `--codex-home`。 |
 | Claude Code | 读取 `~/.claude.json` 中的 `cachedUsageUtilization`。缓存会在使用 Claude Code 时更新，并以 `fetchedAtMs` 计算数据时效。可使用 `--claude-config` 指定其他文件。 |
-| Antigravity | 可在 Windows 上启用。5 小时窗口取旧接口的 Gemini 额度与汇总接口中带窗口标签的额度中较低的剩余额度。每周窗口取汇总接口的每周额度中最低的剩余额度。 |
+| Antigravity | 可在 Windows 上启用。卡片显示 Gemini 用量。5 小时窗口采用带重置时间且剩余额度最低的 Gemini 模型额度桶。每周窗口采用汇总接口中明确标为每周的 Gemini 额度桶。汇总结果没有 Gemini 每周额度时，每周窗口显示 `--`。 |
 
 Claude Code 的缓存没有公开文档，可能消失。桥接程序无法读取额度时会显示 `no cached usage`。符合条件的订阅用户收到首条 API 响应后，也可通过 Claude Code 状态栏输入中的 `rate_limits.five_hour` 和 `rate_limits.seven_day` 字段查看额度。这些字段有官方文档。[Claude Code 状态栏](https://code.claude.com/docs/en/statusline#rate-limit-usage)
 
-要启用 Antigravity，请使用登录 Antigravity 的 Windows 用户运行桥接程序，并在启动命令中添加 `--antigravity`。桥接程序从 Windows 凭据管理器读取现有访问令牌，仅在内存中使用令牌，每 5 分钟最多向 Google 发出两次 HTTPS 额度查询。汇总查询使用 Antigravity 缓存的项目 ID。无法获取汇总数据时，桥接程序仍可显示旧接口的 5 小时额度。登录过期时，可打开 Antigravity 刷新登录。这些内部接口可能发生变化或停止工作。
+要启用 Antigravity，请使用登录 Antigravity 的 Windows 用户运行桥接程序，并在启动命令中添加 `--antigravity`。桥接程序从 Windows 凭据管理器读取现有访问令牌，仅在内存中使用令牌，每 5 分钟最多向 Google 发出两次 HTTPS 额度查询。汇总查询使用 Antigravity 缓存的项目 ID。无法获取汇总数据时，桥接程序仍可显示 Gemini 的 5 小时额度。登录过期时，可打开 Antigravity 刷新登录。这些内部接口可能发生变化或停止工作。
 
 如果已经在 Passport 上使用 AI Usage，请先更新固件，再用此版本重启桥接程序，使设备能够读取重置时间未知的额度窗口。
 
