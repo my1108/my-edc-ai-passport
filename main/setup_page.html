@@ -84,6 +84,14 @@ code{background:#0b0e12;padding:1px 5px;border-radius:5px}
   <button class="secondary hidden" id="forgetBtn" type="button">Forget Spotify</button>
 </section>
 
+<section>
+  <h2>AI Usage</h2>
+  <label for="usageAddress">Usage bridge address</label>
+  <input id="usageAddress" maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.23:8765">
+  <button id="usageSave" type="button">Save bridge address</button>
+  <div class="msg" id="usageMsg"></div>
+</section>
+
 <p class="state">This page works only while Setup is open on the board.</p>
 </main>
 <script>
@@ -103,6 +111,12 @@ function api(path, body) {
 
 function refresh() {
   return api("/api/status").then(function (s) {
+    var usageAddress = $("usageAddress");
+    if (!usageAddress.dataset.loaded) {
+      usageAddress.value = s.usage_bridge_address || "";
+      usageAddress.dataset.loaded = "true";
+    }
+
     var w = s.wifi;
     $("wifiState").innerHTML = "";
     var t = w.ssid ? (w.connected ? "Connected to \"" + w.ssid + "\" (" + w.ip + ")" : "Saved \"" + w.ssid + "\", not connected")
@@ -206,6 +220,18 @@ $("wifiBtn").onclick = function () {
     if (r.ok) { $("pass").value = ""; setTimeout(refresh, 4000); }
   }).catch(function () {
     say("wifiMsg", "Saved, but this phone lost the connection. If it dropped off the setup Wi-Fi, rejoin it.", true);
+  });
+};
+
+$("usageSave").onclick = function () {
+  var address = $("usageAddress").value.trim();
+  $("usageSave").disabled = true;
+  api("/api/usage/address", { address: address }).then(function (r) {
+    say("usageMsg", r.message, !r.ok);
+  }).catch(function () {
+    say("usageMsg", "Could not reach Setup.", true);
+  }).finally(function () {
+    $("usageSave").disabled = false;
   });
 };
 

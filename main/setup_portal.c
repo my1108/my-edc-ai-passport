@@ -17,6 +17,7 @@
 #include "spot_net.h"
 #include "travel_app.h"
 #include "travel_model.h"
+#include "usage_net.h"
 
 static const char *TAG = "setup";
 
@@ -166,8 +167,11 @@ static esp_err_t h_status(httpd_req_t *req) {
 
     travel_summary_t trip;
     travel_app_summary(&trip);
+    char usage_address[USAGE_BRIDGE_ADDRESS_MAX + 1];
+    home_store_load_usage_address(usage_address, sizeof(usage_address));
+    if (!setup_usage_address_valid(usage_address)) usage_address[0] = '\0';
 
-    char json[640] = "{\"wifi\":{\"ssid\":";
+    char json[1024] = "{\"wifi\":{\"ssid\":";
     setup_json_str(json, sizeof(json), st.ssid);
     strlcat(json, ",\"connected\":", sizeof(json));
     strlcat(json, st.wifi_connected && st.ip[0] ? "true" : "false", sizeof(json));
@@ -182,10 +186,13 @@ static esp_err_t h_status(httpd_req_t *req) {
     strlcat(json, "},\"trip\":{\"name\":", sizeof(json));
     setup_json_str(json, sizeof(json), trip.name);
     char tail[120];
-    snprintf(tail, sizeof(tail), ",\"loaded\":%s,\"days\":%d,\"activities\":%d,\"synced\":%lld,\"bytes\":%u,\"max\":%d}}",
+    snprintf(tail, sizeof(tail), ",\"loaded\":%s,\"days\":%d,\"activities\":%d,\"synced\":%lld,\"bytes\":%u,\"max\":%d}",
              trip.loaded ? "true" : "false", trip.days, trip.activities, (long long)trip.sync_epoch,
              (unsigned)trip.bytes, TRAVEL_JSON_MAX);
     strlcat(json, tail, sizeof(json));
+    strlcat(json, ",\"usage_bridge_address\":", sizeof(json));
+    setup_json_str(json, sizeof(json), usage_address);
+    strlcat(json, "}", sizeof(json));
     return send_json(req, json);
 }
 
@@ -234,6 +241,20 @@ static esp_err_t h_wifi(httpd_req_t *req) {
     }
     wipe(pass, sizeof(pass));
     return r;
+}
+
+static esp_err_t h_usage_address(httpd_req_t *req) {
+    if (!token_ok(req)) return forbid(req);
+    char form[3 * USAGE_BRIDGE_ADDRESS_MAX + 16], address[USAGE_BRIDGE_ADDRESS_MAX + 1];
+    if (!read_body(req, form, sizeof(form)) || !setup_form_value(form, "address", address, sizeof(address)) ||
+        !setup_usage_address_valid(address)) {
+        return send_result(req, false, "Enter a bridge address in host:port format");
+    }
+    if (home_store_save_usage_address(address) != ESP_OK) {
+        return send_result(req, false, "Could not save the setting on the board");
+    }
+    usage_net_set_address(address);
+    return send_result(req, true, address[0] ? "Bridge address saved." : "Bridge address cleared.");
 }
 
 static esp_err_t h_spot_start(httpd_req_t *req) {
@@ -399,6 +420,7 @@ esp_err_t setup_portal_start(setup_info_t *info) {
         { .uri = "/api/status", .method = HTTP_GET, .handler = h_status },
         { .uri = "/api/scan", .method = HTTP_GET, .handler = h_scan },
         { .uri = "/api/wifi", .method = HTTP_POST, .handler = h_wifi },
+        { .uri = "/api/usage/address", .method = HTTP_POST, .handler = h_usage_address },
         { .uri = "/api/spotify/start", .method = HTTP_POST, .handler = h_spot_start },
         { .uri = "/api/spotify/finish", .method = HTTP_POST, .handler = h_spot_finish },
         { .uri = "/api/spotify/clear", .method = HTTP_POST, .handler = h_spot_clear },

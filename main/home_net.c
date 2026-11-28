@@ -40,6 +40,7 @@
 #include "home_store.h"
 #include "spot_net.h"
 #include "sdkconfig.h"
+#include "usage_net.h"
 
 static const char *TAG = "home_net";
 
@@ -513,6 +514,8 @@ static void net_task(void *arg) {
             if (weather_due < next) next = weather_due;
             int64_t spot_due = spot_net_due_us(now);
             if (spot_due < next) next = spot_due;
+            int64_t usage_due = usage_net_due_us();
+            if (usage_due < next) next = usage_due;
         }
         EventBits_t bits = xEventGroupWaitBits(s_events, EV_ALL, pdTRUE, pdFALSE,
                                                ticks_until(next, now));
@@ -569,6 +572,7 @@ static void net_task(void *arg) {
         }
         if (!connected) {
             spot_net_offline();
+            usage_net_offline();
             continue;
         }
 
@@ -588,6 +592,7 @@ static void net_task(void *arg) {
         if (now_us() >= spot_net_due_us(now_us())) {
             spot_net_run(now_us());
         }
+        usage_net_run(now_us());
     }
 }
 
@@ -598,6 +603,7 @@ esp_err_t home_net_start(void) {
     if (!s_lock || !s_events) return ESP_ERR_NO_MEM;
 
     spot_net_init();
+    usage_net_init();
     if (home_store_load_cache(&s_cache)) {
         s_status.have_weather = s_cache.have_weather;
         s_status.weather = s_cache.weather;

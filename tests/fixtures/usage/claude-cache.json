@@ -1,0 +1,10 @@
+{
+  "cachedUsageUtilization": {
+    "fetchedAtMs": 1795865400123,
+    "accountUuid": "fixture-identity",
+    "utilization": {
+      "five_hour": {"utilization": 42.5, "resets_at": "2026-11-28T16:00:00+01:00"},
+      "seven_day": {"utilization": 12, "resets_at": "2026-12-05T00:00:00Z"}
+    }
+  }
+}

@@ -178,6 +178,22 @@ static void test_cards(void) {
     assert(strcmp(v.line2, "http://192.168.1.23") == 0);
 }
 
+static void test_usage_address(void) {
+    assert(setup_usage_address_valid(""));
+    assert(setup_usage_address_valid("192.168.1.23:8765"));
+    assert(setup_usage_address_valid("desktop.local:65535"));
+    assert(!setup_usage_address_valid(NULL));
+    assert(!setup_usage_address_valid("http://desktop.local:8765"));
+    assert(!setup_usage_address_valid("user@desktop.local:8765"));
+    assert(!setup_usage_address_valid("desktop.local:8765/usage"));
+    assert(!setup_usage_address_valid("desktop.local"));
+    assert(!setup_usage_address_valid("desktop.local:"));
+    assert(!setup_usage_address_valid("desktop.local:0"));
+    assert(!setup_usage_address_valid("desktop.local:65536"));
+    assert(!setup_usage_address_valid("-desktop.local:8765"));
+    assert(!setup_usage_address_valid("desktop..local:8765"));
+}
+
 int main(void) {
     test_sha256();
     test_pkce();
@@ -185,6 +201,7 @@ int main(void) {
     test_paste();
     test_json_and_qr();
     test_cards();
+    test_usage_address();
     printf("setup logic tests: PASS\n");
     return 0;
 }

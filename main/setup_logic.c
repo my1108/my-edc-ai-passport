@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "usage_model.h"
+
 // ---------------------------------------------------------------------------
 // SHA-256 (FIPS 180-4)
 // ---------------------------------------------------------------------------
@@ -193,6 +195,33 @@ bool setup_form_value(const char *form, const char *key, char *out, size_t out_s
         p = amp ? amp + 1 : end;
     }
     return false;
+}
+
+bool setup_usage_address_valid(const char *address) {
+    if (!address || strlen(address) > USAGE_BRIDGE_ADDRESS_MAX) return false;
+    if (!address[0]) return true;
+    const char *colon = strchr(address, ':');
+    if (!colon || colon == address || !colon[1]) return false;
+
+    const char *label = address;
+    for (const char *p = address; p <= colon; p++) {
+        char c = *p;
+        if (c == '.' || p == colon) {
+            if (p == label || p - label > 63 || label[0] == '-' || p[-1] == '-') return false;
+            label = p + 1;
+        } else if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
+                   !(c >= '0' && c <= '9') && c != '-') {
+            return false;
+        }
+    }
+
+    unsigned port = 0;
+    for (const char *p = colon + 1; *p; p++) {
+        if (*p < '0' || *p > '9') return false;
+        port = port * 10 + (unsigned)(*p - '0');
+        if (port > 65535) return false;
+    }
+    return port != 0;
 }
 
 bool setup_authorize_url(char *out, size_t size, const char *client_id, const char *challenge,

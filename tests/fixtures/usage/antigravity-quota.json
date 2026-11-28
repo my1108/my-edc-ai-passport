@@ -1,0 +1,7 @@
+{
+  "buckets": [
+    {"modelId": "gemini-fixture", "remainingFraction": 0.7193422, "resetTime": "2026-11-28T16:10:49Z"},
+    {"modelId": "claude-fixture", "remainingFraction": 0.23, "resetTime": "2026-11-28T14:44:49Z"},
+    {"modelId": "tab_fixture", "remainingFraction": 0}
+  ]
+}

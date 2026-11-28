@@ -19,6 +19,16 @@ bool home_json_number(const char *json, const char *path, double *out);
 // Reads a JSON boolean at `path`.
 bool home_json_bool(const char *json, const char *path, bool *out);
 
+// Checks that the input contains exactly one complete JSON value.
+bool home_json_valid(const char *json);
+
+// Returns a pointer into the document at the start of the value.
+const char *home_json_value(const char *json, const char *path);
+
+// Tests for an explicit null and counts array entries (-1 when not an array).
+bool home_json_null(const char *json, const char *path);
+int home_json_array_count(const char *json, const char *path);
+
 // Reads a JSON string at `path`, decoding escapes (including \uXXXX) to UTF-8.
 // The result is always NUL-terminated; it is truncated on a UTF-8 boundary when
 // `out_size` is too small. Returns false when missing or not a string.
