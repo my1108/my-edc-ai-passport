@@ -9,6 +9,7 @@
 #include "home_logic.h"
 #include "home_net.h"
 #include "home_ui.h"
+#include "usage_logos.h"
 #include "usage_model.h"
 #include "usage_net.h"
 
@@ -36,11 +37,14 @@
 #define CARD_PITCH   (CARD_H + CARD_GAP)
 #define CARD_Y0      (BODY_Y + 6)
 
-#define CARD_PAD_X   10
-#define CARD_HEAD_Y  7
-#define CARD_ROWS_Y  29
-#define CARD_ROW_SP  4    // 17 px font line height + 4 px = 21 px row pitch
-#define CARD_ROWS_H  40
+#define CARD_PAD_X        10
+#define CARD_HEAD_Y       7
+#define CARD_LOGO_Y       (CARD_HEAD_Y - 1)                // 6: 18 px mark centred on 14 px cap height
+#define CARD_NAME_LOGO_X  (CARD_PAD_X + USAGE_LOGO_W + 4)  // 32: 4 px gap after 18 px logo
+#define CARD_NAME_LOGO_W  (146 - CARD_NAME_LOGO_X - 4)     // 110: leaves 4 px before age at x=146
+#define CARD_ROWS_Y       29
+#define CARD_ROW_SP       4    // 17 px font line height + 4 px = 21 px row pitch
+#define CARD_ROWS_H       40
 
 #define WIN_LBL_X    CARD_PAD_X
 #define WIN_LBL_W    24
@@ -60,6 +64,8 @@
 _Static_assert(CARD_Y0 + (USAGE_PROVIDER_MAX - 1) * CARD_PITCH + CARD_H <= HOME_HINTS_Y,
                "provider cards overlap the hint bar");
 _Static_assert(CARD_X + CARD_W <= HOME_SCREEN_W, "provider card wider than screen");
+_Static_assert(CARD_NAME_LOGO_X + CARD_NAME_LOGO_W + 4 <= 146, "logo-shifted name overlaps age");
+_Static_assert(CARD_LOGO_Y + USAGE_LOGO_H + 4 <= CARD_ROWS_Y, "logo overlaps quota rows");
 _Static_assert(WIN_BAR_X + WIN_BAR_W + 4 <= WIN_PCT_X, "bar overlaps percentage");
 _Static_assert(WIN_PCT_X + WIN_PCT_W + 4 <= WIN_RESET_X, "percentage overlaps reset");
 _Static_assert(WIN_RESET_X + WIN_RESET_W + CARD_PAD_X <= CARD_W, "reset overflows card");
@@ -168,6 +174,16 @@ static const lv_style_const_prop_t P_HINT_ACT[] = {
 };
 static LV_STYLE_CONST_INIT(ST_HINT_ACT, P_HINT_ACT);
 
+static const lv_style_const_prop_t P_LOGO[] = {
+    LV_STYLE_CONST_X(CARD_PAD_X),
+    LV_STYLE_CONST_Y(CARD_LOGO_Y),
+    LV_STYLE_CONST_WIDTH(USAGE_LOGO_W),
+    LV_STYLE_CONST_HEIGHT(USAGE_LOGO_H),
+    LV_STYLE_CONST_IMAGE_OPA(LV_OPA_COVER),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_LOGO, P_LOGO);
+
 static const lv_style_const_prop_t P_NAME[] = {
     LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
     LV_STYLE_CONST_TEXT_COLOR(RGB_TEXT),
@@ -178,6 +194,13 @@ static const lv_style_const_prop_t P_NAME[] = {
     LV_STYLE_CONST_PROPS_END,
 };
 static LV_STYLE_CONST_INIT(ST_NAME, P_NAME);
+
+static const lv_style_const_prop_t P_NAME_LOGO[] = {
+    LV_STYLE_CONST_X(CARD_NAME_LOGO_X),
+    LV_STYLE_CONST_WIDTH(CARD_NAME_LOGO_W),
+    LV_STYLE_CONST_PROPS_END,
+};
+static LV_STYLE_CONST_INIT(ST_NAME_LOGO, P_NAME_LOGO);
 
 static const lv_style_const_prop_t P_AGE[] = {
     LV_STYLE_CONST_TEXT_FONT(&lv_font_montserrat_14),
@@ -307,12 +330,15 @@ static LV_STYLE_CONST_INIT(ST_TXT_DIM, P_TXT_DIM);
 
 typedef struct {
     lv_obj_t *card;
+    lv_obj_t *logo;
     lv_obj_t *name;
     lv_obj_t *age;
     lv_obj_t *lbl;      // "5h\nWk" when ok; reused for error text when !ok
     lv_obj_t *bar[2];
     lv_obj_t *pct;      // 2-line "84%\n82%"
     lv_obj_t *reset;    // 2-line "2h10\n3d 4h"
+    const lv_image_dsc_t *logo_src;
+    int has_logo;
     char name_txt[24];
     char age_txt[16];
     char err_txt[64];
@@ -520,6 +546,14 @@ static void refresh_card_bar(card_ui_t *cu, int idx, const usage_window_t *w, in
 }
 
 static void refresh_card(card_ui_t *cu, const usage_provider_t *p, int64_t now_epoch) {
+    const lv_image_dsc_t *logo = usage_logo_for_id(p->id);
+    if (logo != cu->logo_src) {
+        cu->logo_src = logo;
+        if (logo) lv_image_set_src(cu->logo, logo);
+    }
+    show(cu->logo, logo != NULL);
+    set_override_style(cu->name, &cu->has_logo, logo != NULL ? 1 : 0, &ST_NAME_LOGO);
+
     char name[sizeof(cu->name_txt)], err[sizeof(cu->err_txt)], age[16];
     home_ascii_fold(p->name[0] ? p->name : p->id, name, sizeof(name));
     set_text(cu->name, cu->name_txt, sizeof(cu->name_txt), name[0] ? name : "Provider");
@@ -580,6 +614,11 @@ void usage_ui_build(lv_obj_t *screen) {
 
         cu->card = make_styled_obj(screen, &ST_CARD);
         if (i > 0) lv_obj_set_y(cu->card, CARD_Y0 + i * CARD_PITCH);
+        cu->logo = lv_image_create(cu->card);
+        lv_obj_remove_style_all(cu->logo);
+        lv_obj_add_style(cu->logo, &ST_LOGO, 0);
+        lv_obj_remove_flag(cu->logo, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        show(cu->logo, false);
         cu->name = make_styled_label(cu->card, &ST_NAME, LV_LABEL_LONG_CLIP, cu->name_txt);
         cu->age = make_styled_label(cu->card, &ST_AGE, LV_LABEL_LONG_CLIP, cu->age_txt);
         cu->lbl = make_styled_label(cu->card, &ST_LBL, LV_LABEL_LONG_CLIP, "5h\nWk");

@@ -22,6 +22,7 @@ idf_component_register(
          "usage_json.c"
          "usage_net.c"
          "usage_app.c"
+         "usage_logos.c"
          "usage_ui.c"
          "setup_logic.c"
          "setup_portal.c"
