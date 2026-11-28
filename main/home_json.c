@@ -17,9 +17,17 @@ static const char *skip_string(const char *p) {
     if (*p != '"') return NULL;
     p++;
     while (*p && *p != '"') {
+        if ((unsigned char)*p < 0x20) return NULL;
         if (*p == '\\') {
             p++;
-            if (!*p) return NULL;
+            if (*p == 'u') {
+                for (int i = 0; i < 4; i++) {
+                    p++;
+                    if (!*p || !strchr("0123456789abcdefABCDEF", *p)) return NULL;
+                }
+            } else if (!*p || !strchr("\"\\/bfnrt", *p)) {
+                return NULL;
+            }
         }
         p++;
     }
@@ -27,6 +35,32 @@ static const char *skip_string(const char *p) {
 }
 
 static const char *skip_value(const char *p, int depth);
+
+static bool digit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+static const char *skip_number(const char *p) {
+    if (*p == '-') p++;
+    if (*p == '0') {
+        p++;
+    } else {
+        if (!digit(*p)) return NULL;
+        do { p++; } while (digit(*p));
+    }
+    if (*p == '.') {
+        p++;
+        if (!digit(*p)) return NULL;
+        do { p++; } while (digit(*p));
+    }
+    if (*p == 'e' || *p == 'E') {
+        p++;
+        if (*p == '+' || *p == '-') p++;
+        if (!digit(*p)) return NULL;
+        do { p++; } while (digit(*p));
+    }
+    return p;
+}
 
 static const char *skip_container(const char *p, int depth, char close, bool object) {
     p = skip_ws(p + 1);
@@ -60,13 +94,16 @@ static const char *skip_value(const char *p, int depth) {
         return skip_container(p, depth, '}', true);
     case '[':
         return skip_container(p, depth, ']', false);
-    default: {
-        // Number or literal: consume up to the next structural character.
-        const char *start = p;
-        while (*p && !strchr(",}] \t\r\n", *p)) p++;
-        return p > start ? p : NULL;
+    case 't': return strncmp(p, "true", 4) == 0 ? p + 4 : NULL;
+    case 'f': return strncmp(p, "false", 5) == 0 ? p + 5 : NULL;
+    case 'n': return strncmp(p, "null", 4) == 0 ? p + 4 : NULL;
+    default: return skip_number(p);
     }
-    }
+}
+
+bool home_json_valid(const char *json) {
+    const char *end = json ? skip_value(skip_ws(json), 0) : NULL;
+    return end && *skip_ws(end) == '\0';
 }
 
 static bool segment_is_index(const char *seg, size_t len, size_t *index) {
@@ -81,7 +118,7 @@ static bool segment_is_index(const char *seg, size_t len, size_t *index) {
 }
 
 // Returns the start of the value at `path`, or NULL.
-static const char *find_value(const char *json, const char *path) {
+const char *home_json_value(const char *json, const char *path) {
     if (!json || !path) return NULL;
     const char *v = skip_ws(json);
     const char *seg = path;
@@ -134,7 +171,7 @@ static const char *find_value(const char *json, const char *path) {
 }
 
 bool home_json_number(const char *json, const char *path, double *out) {
-    const char *v = find_value(json, path);
+    const char *v = home_json_value(json, path);
     if (!v || !(*v == '-' || (*v >= '0' && *v <= '9'))) return false;
     char *end = NULL;
     double value = strtod(v, &end);
@@ -144,7 +181,7 @@ bool home_json_number(const char *json, const char *path, double *out) {
 }
 
 bool home_json_bool(const char *json, const char *path, bool *out) {
-    const char *v = find_value(json, path);
+    const char *v = home_json_value(json, path);
     if (!v) return false;
     if (strncmp(v, "true", 4) == 0) {
         *out = true;
@@ -155,6 +192,26 @@ bool home_json_bool(const char *json, const char *path, bool *out) {
         return true;
     }
     return false;
+}
+
+bool home_json_null(const char *json, const char *path) {
+    const char *v = home_json_value(json, path);
+    return v && strncmp(v, "null", 4) == 0 && strchr(",}] \t\r\n", v[4]);
+}
+
+int home_json_array_count(const char *json, const char *path) {
+    const char *v = home_json_value(json, path);
+    if (!v || *v != '[') return -1;
+    v = skip_ws(v + 1);
+    if (*v == ']') return 0;
+    for (int count = 1; ; count++) {
+        v = skip_value(v, 1);
+        if (!v) return -1;
+        v = skip_ws(v);
+        if (*v == ']') return count;
+        if (*v != ',') return -1;
+        v = skip_ws(v + 1);
+    }
 }
 
 static int hex_value(char c) {
@@ -209,7 +266,7 @@ static size_t utf8_seq_len(unsigned char c) {
 bool home_json_string(const char *json, const char *path, char *out, size_t out_size) {
     if (!out || out_size == 0) return false;
     out[0] = '\0';
-    const char *v = find_value(json, path);
+    const char *v = home_json_value(json, path);
     if (!v || *v != '"') return false;
     if (!skip_string(v)) return false;
 

@@ -62,6 +62,9 @@ run_static_checks() {
         main/travel_service.c main/travel_nav.c main/travel_sync.c \
         -o "${test_dir}/test_travel"
     "${test_dir}/test_travel"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_usage_json.c main/usage_json.c main/home_json.c -o "${test_dir}/test_usage_json"
+    "${test_dir}/test_usage_json"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Icomponents/bsp/src \
         tests/test_bsp_display_rounding.c components/bsp/src/bsp_display_rounding.c \
         -o "${test_dir}/test_bsp_display_rounding"
@@ -102,6 +105,7 @@ run_static_checks() {
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_verify_firmware.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_archive_firmware.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_install_passport_skills.py
+    PYTHONDONTWRITEBYTECODE=1 python3 tests/test_usage_bridge.py
     rm -rf "${test_dir}"
     echo "Host tests: PASS"
 }

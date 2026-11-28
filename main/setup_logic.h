@@ -49,6 +49,10 @@ bool setup_url_decode(const char *in, size_t in_len, char *out, size_t out_size,
 // false when absent or too long.
 bool setup_form_value(const char *form, const char *key, char *out, size_t out_size);
 
+// An empty string clears the address. Otherwise require an IPv4 address or
+// hostname and a decimal port.
+bool setup_usage_address_valid(const char *address);
+
 // Spotify authorize URL for the PKCE flow with SETUP_REDIRECT_URI.
 bool setup_authorize_url(char *out, size_t size, const char *client_id, const char *challenge,
                          const char *state);

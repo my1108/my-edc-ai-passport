@@ -125,6 +125,18 @@ esp_err_t home_store_save_clock(bool twelve_hour) {
     return err;
 }
 
+void home_store_load_usage_address(char *address, size_t size) {
+    address[0] = '\0';
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return;
+    load_str(h, "usage", address, size);
+    nvs_close(h);
+}
+
+esp_err_t home_store_save_usage_address(const char *address) {
+    return write_and_commit("usage", address[0] ? op_set_str : op_erase, address);
+}
+
 void home_store_load_spotify(char *client_id, size_t client_id_size, char *refresh, size_t refresh_size) {
     client_id[0] = 0;
     refresh[0] = 0;

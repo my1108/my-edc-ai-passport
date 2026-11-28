@@ -8,6 +8,7 @@
 //   clk12  u8    12-hour clock override (default CONFIG_HOME_CLOCK_12H_DEFAULT)
 //   sp_cid str   Spotify app client ID (public, but set per user, never compiled in)
 //   sp_rt  str   Spotify refresh token (secret: unencrypted in NVS; never logged)
+//   usage  str   AI usage bridge address (host:port)
 //
 // All functions may block on flash and must not run in button callbacks or the
 // LVGL task.
@@ -40,6 +41,10 @@ esp_err_t home_store_save_wifi(const char *ssid, const char *password);
 // NULL tz erases the override and returns to CONFIG_HOME_TZ_DEFAULT.
 esp_err_t home_store_save_tz(const char *tz);
 esp_err_t home_store_save_clock(bool twelve_hour);
+
+// An empty address clears the setting.
+void home_store_load_usage_address(char *address, size_t size);
+esp_err_t home_store_save_usage_address(const char *address);
 
 // Spotify link. Either output may be empty when not set. Sizes:
 // client_id >= SPOT_CLIENT_ID_LEN + 1, refresh >= SPOT_REFRESH_MAX + 1.

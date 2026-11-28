@@ -40,9 +40,14 @@ CONFIG_LV_USE_QRCODE=y
 # (see docs/reference/shinku-chen/lvgl-pool-and-glyph-coverage.md). LVGL 9.5's
 # lv_conf_kconfig.h derives LV_MEM_SIZE from this key; boot logs the pool usage.
 CONFIG_LV_MEM_SIZE_KILOBYTES=40
+# Fatal LVGL assertions enter the ESP-IDF panic handler.
+CONFIG_LV_USE_ASSERT_NULL=y
+CONFIG_LV_USE_ASSERT_MALLOC=y
+CONFIG_LV_ASSERT_HANDLER_INCLUDE="passport_lv_assert.h"
 
 # --- 系统 ---
 CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
 
 # --- Bluetooth ---
 # The home screen does not use BLE. Disabling it leaves its memory to Wi-Fi

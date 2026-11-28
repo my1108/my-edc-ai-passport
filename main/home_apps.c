@@ -5,6 +5,7 @@
 #include "sdkconfig.h"
 #include "spot_net.h"
 #include "travel_app.h"
+#include "usage_app.h"
 
 static void spotify_key(home_key_t key, home_key_ev_t ev) {
     spot_cmd_t cmd = home_spotify_key(key, ev);
@@ -34,6 +35,18 @@ const home_app_t HOME_APPS[] = {
         // Polls Spotify only while its screen is open and lit (spot_net.c).
         .set_active = spot_set_active,
         .key = spotify_key,
+    },
+    {
+        .name = "AI Usage",
+        .icon = LV_SYMBOL_CHARGE,
+        .subtitle = "Codex " HOME_SEP " Claude " HOME_SEP " AGY",
+        .build = usage_app_build,
+        .refresh = usage_app_refresh,
+        .destroy = usage_app_destroy,
+        // Polls the local usage bridge only while its screen is open and lit.
+        .set_active = usage_app_set_active,
+        .key = usage_app_key,
+        .back = NULL,
     },
 };
 

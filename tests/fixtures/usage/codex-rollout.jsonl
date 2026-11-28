@@ -1,0 +1,4 @@
+{"timestamp":"2026-11-28T11:00:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":10,"window_minutes":300,"resets_at":1795878000},"secondary":null}}}
+{"timestamp":"2026-11-28T11:10:00.123456789Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":16.5,"window_minutes":300,"resets_at":1795878000},"secondary":{"used_percent":18,"window_minutes":10080,"resets_at":1796428800}}}}
+{"timestamp":"2026-11-28T11:30:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":99,"window_minutes":60,"resets_at":1795878000}}}}
+{"timestamp":"2026-11-28T11:35:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":
