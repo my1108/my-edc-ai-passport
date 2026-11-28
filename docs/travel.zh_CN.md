@@ -13,19 +13,20 @@ FoloTravel 把 AI Passport 变成随身旅行助手。第一个模块是行程�
 | 页面 | 内容 |
 | --- | --- |
 | Now | 地点和日期、行程当地时间，然后是以下之一：`NOW`（进行中的活动、时间段、`Ends in`）、`NEXT`（开始时间、`Leave by`、`Starts in` 或 `Free time`、`Then:`）、`TODAY COMPLETE`、`NO PLANS TODAY`、`TRIP STARTS IN`、`TRIP COMPLETE`、`CLOCK NOT SET` 或 `NO TRIP LOADED` |
-| Menu | `Now`、`Today`、`Trip`、`Tomorrow`、`Saved Info`、`Settings`，以及上次同步时间 |
+| Menu | `Today`、`Tomorrow`、`Trip`、`Bookings` |
 | Today / Tomorrow / 任意一天 | 当天活动，按时间排序。已完成的显示为灰色并带对勾，进行中的为绿色，已取消的带删除线，有变更的带警告符号 |
 | Details | 该活动已有的全部字段；空字段不显示 |
 | Trip | 每天一行，带当天的地点，例如 `JAN 9  Sapporo > Toyako` |
-| Saved Info | 带预订号或订座号的活动 |
-| Settings | 行程名称、日期、时区、货币、同步与存储状态、时钟来源 |
+| Bookings | 带预订号或订座号的活动 |
 
 | 位置 | `UP` | `DOWN` | 短按 `OK` | 长按 `OK` | 长按 `UP` |
 | --- | --- | --- | --- | --- | --- |
 | Now | Today | 当前所示活动的详情 | Menu | 应用列表 | - |
-| Menu、Trip、某一天、Saved Info | 上一行 | 下一行 | 打开 | 返回上一页 | Now |
+| Menu | 上一行 | 下一行 | 打开 | Now | Now |
+| Trip、某一天、Bookings | 上一行 | 下一行 | 打开 | 返回上一页 | Now |
 | Details | 向上滚动 | 向下滚动 | 标记完成 / 撤销 | 返回上一页 | Now |
-| Settings | 向上滚动 | 向下滚动 | 返回 | 返回上一页 | Now |
+
+在 [USB 串口控制台](#通过-usb)运行 `travel status` 可查看行程、同步、存储和时钟信息。
 
 列表停在第一行和最后一行，不会循环。活动类型显示为带短词的彩色标签（`RAIL`、`FLY`、`STAY`、`EAT`、`SEE`、`SHOP`、`WALK`、`BUS`、`RIDE`、`EVENT`、`FREE`、`PLAN`），因为内置字体没有交通或餐饮符号。标题中的箭头（如 `Toya → Hakodate`）用字体自带的箭头符号绘制。字体无法绘制的文字尽量显示为 ASCII（`Zürich` 显示为 `Zurich`），否则显示为 `?`；内置 CJK 子集约含 1000 个常用汉字和假名。
 
@@ -189,7 +190,7 @@ python tools/travel_push.py <PORT> main/travel_sample_trip.json
 
 | 命令 | 作用 |
 | --- | --- |
-| `travel` | 已加载的行程、存储用量、上次同步、时钟以及接下来的活动 |
+| `travel` 或 `travel status` | 已加载的行程、存储用量、上次同步、时钟以及接下来的活动 |
 | `travel sample` | 加载内置示例行程 |
 | `travel clear` | 清除行程 |
 | `travel now 2027-01-08T14:26` | 假定当前为该时间（行程当地时间）。模拟时钟继续走动，Now 页面显示 `SIM` |
@@ -229,7 +230,7 @@ idf.py -p <PORT> flash monitor   # 保留已保存的设置和行程
 - 时区是按行程和按天设置的 UTC 偏移，不处理一天中途的夏令时切换。
 - 不会自动推断 `missed`：时间已过的活动算作已完成，除非数据另有说明。
 - 手动标记按位置保存，同步内容有变化的行程时会被清除。
-- 设备上不能编辑行程，Settings 只读。
+- 通过 Setup 加载行程。可在行程界面将活动标记为完成或撤销该标记。
 - ASCII 和内置 CJK 子集之外的文字显示为 `?`。
 - 同步在写入 Flash 期间持有屏幕锁，因此同步时显示可能短暂停顿。
 

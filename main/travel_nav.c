@@ -3,7 +3,7 @@
 
 #include <string.h>
 
-#define SCROLL_STEPS_MAX 60   // DETAIL / ABOUT scroll positions; the UI clamps to its content
+#define SCROLL_STEPS_MAX 60   // DETAIL scroll positions; the UI clamps to its content
 
 void travel_nav_reset(travel_nav_t *nav) {
     memset(nav, 0, sizeof(*nav));
@@ -131,13 +131,11 @@ travel_nav_result_t travel_nav_key(travel_nav_t *nav, const travel_ctx_t *c, tra
             move(f, key == TRAVEL_KEY_UP ? -1 : 1, rows);
             break;
         }
-        switch ((travel_menu_item_t)f->sel) {
-        case TRAVEL_MENU_NOW: travel_nav_reset(nav); break;
+        switch ((travel_menu_t)f->sel) {
         case TRAVEL_MENU_TODAY: open_relative_day(nav, c, 0); break;
         case TRAVEL_MENU_TOMORROW: open_relative_day(nav, c, 1); break;
         case TRAVEL_MENU_TRIP: push(nav, TRAVEL_VIEW_TRIP, -1)->sel = (int16_t)(travel_today(c) > 0 ? travel_today(c) : 0); break;
         case TRAVEL_MENU_SAVED: push(nav, TRAVEL_VIEW_SAVED, -1); break;
-        case TRAVEL_MENU_SETTINGS: push(nav, TRAVEL_VIEW_ABOUT, -1); break;
         default: r.changed = false; break;
         }
         break;
@@ -183,10 +181,6 @@ travel_nav_result_t travel_nav_key(travel_nav_t *nav, const travel_ctx_t *c, tra
         }
         break;
 
-    case TRAVEL_VIEW_ABOUT:
-        if (key == TRAVEL_KEY_OK) travel_nav_back(nav);
-        else move(f, key == TRAVEL_KEY_UP ? -1 : 1, SCROLL_STEPS_MAX);
-        break;
     }
     return r;
 }

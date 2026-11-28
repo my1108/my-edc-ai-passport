@@ -20,19 +20,20 @@ When no Wi-Fi is saved, first-time Setup still opens first.
 | Screen | Shows |
 | --- | --- |
 | Now | Place and date, the trip's local time, then one of: `NOW` (activity in progress, time range, `Ends in`), `NEXT` (start time, `Leave by`, `Starts in` or `Free time`, `Then:`), `TODAY COMPLETE`, `NO PLANS TODAY`, `TRIP STARTS IN`, `TRIP COMPLETE`, `CLOCK NOT SET`, or `NO TRIP LOADED` |
-| Menu | `Now`, `Today`, `Trip`, `Tomorrow`, `Saved Info`, `Settings`, and the last sync time |
+| Menu | `Today`, `Tomorrow`, `Trip`, `Bookings` |
 | Today / Tomorrow / any day | That day's activities in time order. Finished ones are grey with a tick, the one in progress is green, cancelled ones are struck through, changed ones carry a warning sign |
 | Details | Every field the activity has; empty fields are left out |
 | Trip | One row per day with its places, for example `JAN 9  Sapporo > Toyako` |
-| Saved Info | Activities that carry a booking or reservation reference |
-| Settings | Trip name, dates, timezone, currencies, sync and storage state, clock source |
+| Bookings | Activities that carry a booking or reservation reference |
 
 | Where | `UP` | `DOWN` | `OK` click | `OK` hold | `UP` hold |
 | --- | --- | --- | --- | --- | --- |
 | Now | Today | Details of the activity shown | Menu | Apps tray | - |
-| Menu, Trip, a day, Saved Info | Previous row | Next row | Open | Back one screen | Now |
+| Menu | Previous row | Next row | Open | Now | Now |
+| Trip, a day, Bookings | Previous row | Next row | Open | Back one screen | Now |
 | Details | Scroll up | Scroll down | Mark done / undo | Back one screen | Now |
-| Settings | Scroll up | Scroll down | Back | Back one screen | Now |
+
+Use `travel status` in the [USB serial console](#over-usb) for trip, sync, storage, and clock information.
 
 Lists stop at the first and last row. An activity type is drawn as a coloured
 badge with a short word (`RAIL`, `FLY`, `STAY`, `EAT`, `SEE`, `SHOP`, `WALK`,
@@ -258,7 +259,7 @@ python tools/travel_push.py <PORT> main/travel_sample_trip.json
 
 | Command | Effect |
 | --- | --- |
-| `travel` | Loaded trip, storage use, last sync, clock, and what is next |
+| `travel` or `travel status` | Loaded trip, storage use, last sync, clock, and what is next |
 | `travel sample` | Load the built-in sample trip |
 | `travel clear` | Forget the trip |
 | `travel now 2027-01-08T14:26` | Pretend it is this time, in the trip's local time. The simulated clock keeps running, and `SIM` is shown on the Now screen |
@@ -311,7 +312,7 @@ there, and that `travel clear` followed by a restart with
   completed unless the data says otherwise.
 - Hand marks are stored by position and are cleared when a changed trip is
   synced.
-- There is no editing on the device, and Settings is read-only.
+- Use Setup to load a trip. The itinerary screens support marking an activity done or undoing that mark.
 - Text outside ASCII and the built-in CJK subset is shown as `?`.
 - A sync holds the screen lock while it writes to flash, so the display can
   pause for a moment during a sync.

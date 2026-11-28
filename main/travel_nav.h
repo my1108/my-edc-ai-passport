@@ -3,12 +3,12 @@
 // Pure C (host tests: tests/test_travel.c). The UI draws whatever frame is on
 // top of the stack; it holds no navigation state of its own.
 //
-//   NOW ── OK ──> MENU ─┬─ Now        (back to NOW)
-//    │                  ├─ Today      -> DAY
-//    │ UP: Today        ├─ Trip       -> TRIP ── OK ──> DAY
-//    │ DOWN: Details    ├─ Tomorrow   -> DAY
-//    ▼                  ├─ Saved Info -> SAVED ── OK ──> DETAIL
-//   DAY ── OK ──> DETAIL└─ Settings   -> ABOUT
+//   NOW ── OK ──> MENU ─┬─ Today    -> DAY
+//    │                  ├─ Tomorrow -> DAY
+//    │ UP: Today        ├─ Trip     -> TRIP ── OK ──> DAY
+//    │ DOWN: Details    └─ Bookings -> SAVED ── OK ──> DETAIL
+//    ▼
+//   DAY ── OK ──> DETAIL
 //
 // Keys: UP / DOWN move the selection (clamped) or scroll; OK opens.
 //       In DETAIL, OK marks the activity done / not done.
@@ -28,18 +28,15 @@ typedef enum {
     TRAVEL_VIEW_DETAIL,   // arg = activity index
     TRAVEL_VIEW_TRIP,
     TRAVEL_VIEW_SAVED,
-    TRAVEL_VIEW_ABOUT,
 } travel_view_t;
 
 typedef enum {
-    TRAVEL_MENU_NOW = 0,
-    TRAVEL_MENU_TODAY,
-    TRAVEL_MENU_TRIP,
+    TRAVEL_MENU_TODAY = 0,
     TRAVEL_MENU_TOMORROW,
+    TRAVEL_MENU_TRIP,
     TRAVEL_MENU_SAVED,
-    TRAVEL_MENU_SETTINGS,
     TRAVEL_MENU_COUNT,
-} travel_menu_item_t;
+} travel_menu_t;
 
 typedef enum {
     TRAVEL_KEY_UP = 0,
@@ -49,7 +46,7 @@ typedef enum {
 
 typedef struct {
     uint8_t view;     // travel_view_t
-    int16_t sel;      // selected row; in DETAIL and ABOUT the scroll step
+    int16_t sel;      // selected row; in DETAIL the scroll step
     int16_t top;      // first visible row (kept by travel_list_top)
     int16_t arg;
     int32_t date;     // DAY: the civil date shown (also valid when arg is -1)

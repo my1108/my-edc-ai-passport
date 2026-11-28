@@ -78,9 +78,10 @@ static const type_look_t TYPES[TRAVEL_TYPE_COUNT] = {
 };
 
 static const char *const MENU_NAMES[TRAVEL_MENU_COUNT] = {
-    [TRAVEL_MENU_NOW] = "Now",           [TRAVEL_MENU_TODAY] = "Today",
-    [TRAVEL_MENU_TRIP] = "Trip",         [TRAVEL_MENU_TOMORROW] = "Tomorrow",
-    [TRAVEL_MENU_SAVED] = "Saved Info",  [TRAVEL_MENU_SETTINGS] = "Settings",
+    [TRAVEL_MENU_TODAY] = "Today",
+    [TRAVEL_MENU_TOMORROW] = "Tomorrow",
+    [TRAVEL_MENU_TRIP] = "Trip",
+    [TRAVEL_MENU_SAVED] = "Bookings",
 };
 
 // Widgets that outlive a redraw. NULL while the app is closed.
@@ -729,45 +730,6 @@ static void draw_detail(const travel_ctx_t *c, travel_frame_t *f) {
     column_scroll(col, f);
 }
 
-static void draw_about(const travel_ctx_t *c, travel_frame_t *f) {
-    const travel_state_t *st = travel_app_state();
-    const travel_trip_t *t = c->trip;
-    char line[96], d1[12], d2[12];
-    set_title("SETTINGS");
-    set_hints("Up", "Back", "Down");
-    lv_obj_t *col = column();
-    if (!t->loaded) {
-        flow(col, &lv_font_montserrat_20, C_TEXT, "No trip loaded");
-        flow(col, &lv_font_montserrat_14, C_MUTED, "Connect to companion\nto sync itinerary.");
-    } else {
-        flow(col, &s_f20, C_TEXT, travel_str(t, t->name));
-        travel_fmt_date(d1, sizeof(d1), t->start_date);
-        travel_fmt_date(d2, sizeof(d2), t->end_date);
-        travel_fmt(line, sizeof(line), "%s - %s", d1, d2);
-        field(col, "Dates", line);
-        travel_fmt(line, sizeof(line), "%d days, %d activities", t->day_count, t->act_count);
-        field(col, "Itinerary", line);
-        int off = t->utc_offset_min;
-        travel_fmt(line, sizeof(line), "%s%sUTC%c%d:%02d", travel_str(t, t->timezone), t->timezone ? ", " : "",
-                 off < 0 ? '-' : '+', (off < 0 ? -off : off) / 60, (off < 0 ? -off : off) % 60);
-        field(col, "Timezone", line);
-        if (t->home_currency || t->destination_currency) {
-            travel_fmt(line, sizeof(line), "Home %s, destination %s", t->home_currency ? travel_str(t, t->home_currency) : "?",
-                     t->destination_currency ? travel_str(t, t->destination_currency) : "?");
-            field(col, "Currency", line);
-        }
-        fmt_sync(line, sizeof(line), c);
-        field(col, "Sync", line);
-        travel_fmt(line, sizeof(line), "%u bytes, %s", (unsigned)st->meta.length,
-                 travel_app_storage_ok() ? "saved on this device" : "NOT saved (storage error)");
-        field(col, "Stored trip", line);
-    }
-    field(col, "Clock", travel_app_clock_simulated() ? "Simulated from the console"
-                        : c->now_valid ? "Set from the network" : "Not set yet");
-    field(col, "Works offline", "The itinerary is kept on the device. No phone or internet is needed to read it.");
-    column_scroll(col, f);
-}
-
 // ---------------------------------------------------------------------------
 // Public
 // ---------------------------------------------------------------------------
@@ -784,7 +746,6 @@ void travel_ui_render(void) {
     case TRAVEL_VIEW_DETAIL: draw_detail(&c, f); break;
     case TRAVEL_VIEW_TRIP: draw_trip(&c, f); break;
     case TRAVEL_VIEW_SAVED: draw_saved(&c, f); break;
-    case TRAVEL_VIEW_ABOUT: draw_about(&c, f); break;
     default: draw_now(&c); break;
     }
     draw_battery();

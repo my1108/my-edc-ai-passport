@@ -462,14 +462,24 @@ static void test_nav(void) {
     r = travel_nav_key(&nav, &c, TRAVEL_KEY_UP, true);               // hold UP: straight home
     assert(r.changed && nav.depth == 1 && travel_nav_top(&nav)->view == TRAVEL_VIEW_NOW);
 
-    // Menu -> Trip -> a day -> an activity, and all the way back with hold OK.
+    // Menu starts at Today. Down reaches Tomorrow, then Trip.
     travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
-    assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_MENU && travel_nav_rows(&nav, &c) == TRAVEL_MENU_COUNT);
+    assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_MENU && travel_nav_rows(&nav, &c) == 4);
+    assert(travel_nav_top(&nav)->sel == TRAVEL_MENU_TODAY);
     travel_nav_key(&nav, &c, TRAVEL_KEY_UP, false);                  // already at the top
-    assert(travel_nav_top(&nav)->sel == TRAVEL_MENU_NOW);
+    assert(travel_nav_top(&nav)->sel == TRAVEL_MENU_TODAY);
+    travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
+    assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_DAY && travel_nav_top(&nav)->arg == 2);
+    assert(travel_nav_back(&nav));
     travel_nav_key(&nav, &c, TRAVEL_KEY_DOWN, false);
+    assert(travel_nav_top(&nav)->sel == TRAVEL_MENU_TOMORROW);
+    travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
+    assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_DAY && travel_nav_top(&nav)->arg == 3);
+    assert(travel_nav_back(&nav));
     travel_nav_key(&nav, &c, TRAVEL_KEY_DOWN, false);
     assert(travel_nav_top(&nav)->sel == TRAVEL_MENU_TRIP);
+
+    // Trip -> a day -> an activity, and all the way back with hold OK.
     travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
     assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_TRIP && travel_nav_rows(&nav, &c) == 7);
     assert(travel_nav_top(&nav)->sel == 2);                          // today is preselected
@@ -490,29 +500,21 @@ static void test_nav(void) {
     r = travel_nav_key(&nav, &c, TRAVEL_KEY_OK, true);               // nothing left to go back to
     assert(!r.changed && !travel_nav_back(&nav));
 
-    // Menu -> Tomorrow, Saved Info, Settings, Now.
+    // Bookings is the last row. It opens a booking's details.
     travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
-    travel_nav_top(&nav)->sel = TRAVEL_MENU_TOMORROW;
-    travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
-    assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_DAY && travel_nav_top(&nav)->arg == 3);
-    travel_nav_back(&nav);
-    travel_nav_top(&nav)->sel = TRAVEL_MENU_SAVED;
+    for (int i = 0; i < 4; i++) travel_nav_key(&nav, &c, TRAVEL_KEY_DOWN, false);
+    assert(travel_nav_top(&nav)->sel == TRAVEL_MENU_SAVED);
     travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
     assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_SAVED);
     assert(travel_nav_rows(&nav, &c) == travel_saved_count(t) && travel_saved_count(t) == 10);
     assert(travel_saved_at(t, 0) == find(t, "d1-flight") && travel_saved_at(t, 10) == -1);
     travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
     assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_DETAIL && travel_nav_top(&nav)->arg == find(t, "d1-flight"));
-    travel_nav_back(&nav);
-    travel_nav_back(&nav);
-    travel_nav_top(&nav)->sel = TRAVEL_MENU_SETTINGS;
-    travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
-    assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_ABOUT);
-    travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);                  // OK closes it
-    assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_MENU);
-    travel_nav_top(&nav)->sel = TRAVEL_MENU_NOW;
-    travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
-    assert(nav.depth == 1);
+    assert(travel_nav_back(&nav) && travel_nav_top(&nav)->view == TRAVEL_VIEW_SAVED);
+    assert(travel_nav_back(&nav) && travel_nav_top(&nav)->view == TRAVEL_VIEW_MENU);
+    assert(travel_nav_top(&nav)->sel == TRAVEL_MENU_SAVED);
+    r = travel_nav_key(&nav, &c, TRAVEL_KEY_OK, true);
+    assert(r.changed && nav.depth == 1 && travel_nav_top(&nav)->view == TRAVEL_VIEW_NOW);
 
     // Tomorrow on the last day, and a cancelled activity cannot be ticked.
     c.now = jst(2027, 1, 12, 10, 0);
@@ -531,7 +533,7 @@ static void test_nav(void) {
     r = travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
     assert(r.toggle_done == -1);
 
-    // No trip: every screen is reachable and empty, nothing crashes.
+    // No trip: the menu still opens each list, but there are no rows to open.
     memset(&s_trip, 0, sizeof(s_trip));
     travel_nav_reset(&nav);
     r = travel_nav_key(&nav, &c, TRAVEL_KEY_DOWN, false);
@@ -540,14 +542,17 @@ static void test_nav(void) {
     assert(travel_nav_top(&nav)->view == TRAVEL_VIEW_DAY && travel_nav_rows(&nav, &c) == 0);
     travel_nav_reset(&nav);
     travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
+    const travel_view_t empty_views[] = {
+        TRAVEL_VIEW_DAY, TRAVEL_VIEW_DAY, TRAVEL_VIEW_TRIP, TRAVEL_VIEW_SAVED,
+    };
     for (int item = 0; item < TRAVEL_MENU_COUNT; item++) {
-        travel_nav_top(&nav)->sel = (int16_t)item;
+        assert(travel_nav_top(&nav)->sel == item);
         travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
-        assert(travel_nav_rows(&nav, &c) == 0 || travel_nav_top(&nav)->view == TRAVEL_VIEW_MENU);
-        travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
+        assert(travel_nav_top(&nav)->view == empty_views[item] && travel_nav_rows(&nav, &c) == 0);
+        r = travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
+        assert(!r.changed && travel_nav_top(&nav)->view == empty_views[item]);
+        assert(travel_nav_back(&nav) && travel_nav_top(&nav)->view == TRAVEL_VIEW_MENU);
         travel_nav_key(&nav, &c, TRAVEL_KEY_DOWN, false);
-        travel_nav_reset(&nav);
-        travel_nav_key(&nav, &c, TRAVEL_KEY_OK, false);
     }
 
     assert(travel_list_top(0, 0, 7, 9) == 0);
