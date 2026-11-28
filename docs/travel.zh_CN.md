@@ -14,10 +14,10 @@ FoloTravel 把 AI Passport 变成随身旅行助手。第一个模块是行程�
 | --- | --- |
 | Now | 状态栏显示行程当地时间与日期，主体显示以下之一：`NOW`（进行中的活动、时间段、`Ends in`）、`NEXT`（开始时间、`Leave in` / `Leave now` 或 `Starts in`）、`Today complete`、`No plans today`、`<N> days` / `until <trip>`、`Trip complete`、`Clock not set` 或 `No trip loaded` |
 | Menu | `Today`、`Tomorrow`、`Trip`、`Bookings` |
-| Today / Tomorrow / 任意一天 | 当天活动，按时间排序。已完成的显示为灰色并带对勾，进行中的为绿色，已取消的带删除线，有变更的带警告符号 |
-| Details | 仅显示现场操作所需字段：标题、时间段、状态（非普通即将开始时）、`Leave by`、`Where`、交通 `Route` 与合并站台的 `Service`、`Booking` 和 `Notes` |
-| Trip | 每天一行，仅显示主要地点，例如 `JAN 9  Toyako` |
-| Bookings | 带预订号或订座号的活动 |
+| Today / Tomorrow / 任意一天 | 每行显示时间、标题和彩色活动类型条。已完成的显示为灰色并带对勾，进行中的为绿色，已取消或已错过的带删除线，有变更的带警告符号 |
+| Details | 标题、时间或 `No fixed time`，以及适用的状态。`Leave by` 显示最晚出发时间。`Where` 显示地点名称或地址。交通活动可显示 `Route` 和包含站台的 `Service`。`Booking` 显示预订号或订座号。有备注时显示 `Notes` |
+| Trip | 每天一行，显示日期和主要地点，例如 `JAN 9  Toyako` |
+| Bookings | 显示带预订号或订座号的活动日期和标题 |
 
 | 位置 | `UP` | `DOWN` | 短按 `OK` | 长按 `OK` | 长按 `UP` |
 | --- | --- | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ FoloTravel 把 AI Passport 变成随身旅行助手。第一个模块是行程�
 | --- | --- |
 | BLE 同步 | `travel_rx_*` 可从任意传输方式分片接收文档；`travel_sync_trip` 负责校验、保存和重新加载。BLE 服务只需调用它们 |
 | 天气 | 活动带有 `latitude`、`longitude`、`city`、`location_name` 和开始时刻 |
-| 实时交通 | 活动带有 `operator`、`service_name`、`service_number`、`origin`、`destination`、`platform`、计划时间和订座号。实时数据使用按活动索引的独立表；计划值永不被覆盖，Details 页面已将其标为 `Scheduled` |
+| 实时交通 | 活动带有 `operator`、`service_name`、`service_number`、`origin`、`destination`、`platform`、计划时间和订座号。实时数据将使用按活动索引的独立表，以保留原始计划值 |
 | 货币 | 行程带有 `home_currency` 和 `destination_currency`；UI 中没有写死任何货币 |
 | 来自手机的状态 | 记录可带 `status`；`changed`、`cancelled` 和 `missed` 已有对应显示 |
 
@@ -142,12 +142,12 @@ FoloTravel 把 AI Passport 变成随身旅行助手。第一个模块是行程�
 
 所有比较都使用绝对时间，从不比较时钟字符串。每个活动时间以当天 00:00 起的分钟数保存，并按当天的 UTC 偏移换算；当前时刻以 UTC 分钟传入。随后由 `main/travel_service.c` 中的 `travel_now()` 判定：
 
-1. 没有行程显示 `NO TRIP LOADED`；没有时钟显示 `CLOCK NOT SET`。
+1. 未加载行程时，Now 显示 `No trip loaded`。已加载行程但时钟未设置时，显示 `Clock not set`。
 2. **进行中**：已开始且尚未结束的活动。有重叠时，开始最晚的优先，其次是结束最早的。`free_time` 时段只在没有其他活动进行时显示。
 3. **下一个**：整个行程中尚未开始的最早活动。已取消、已错过、已完成和 `free_time` 条目会被跳过。
-4. 如果下一个活动属于今天（或属于更早的一天但跨过午夜），就显示它：当天第一个活动之前显示 `Starts in`；两个活动之间显示 `Free time`，除非下一个是交通或带有 `leave_by` 时间。
-5. 否则下一个活动在之后的某天：今天有过活动时显示 `TODAY COMPLETE`，第一个活动之前显示 `TRIP STARTS IN`，中间的空白日显示 `NO PLANS TODAY`。
-6. 没有剩余活动时显示 `TRIP COMPLETE`。
+4. 如果下一个活动属于今天，或安排在较早的行程日但在午夜后开始，Now 显示该活动和一条倒计时。设有 `leave_by` 时显示 `Leave in` 或 `Leave now`，其余情况显示 `Starts in`。
+5. 如果下一个活动安排在之后的某天，且今天有过活动，Now 显示 `Today complete`。休息日显示 `No plans today`。两种情况都会显示下一个活动的日期、时间（如有）和标题。首个活动之前，Now 显示剩余天数和 `until <trip>`。
+6. 没有进行中或待开始的活动时，Now 显示 `Trip complete`。
 
 | 情况 | 行为 |
 | --- | --- |
@@ -156,8 +156,8 @@ FoloTravel 把 AI Passport 变成随身旅行助手。第一个模块是行程�
 | 午夜后出发 | 列在其行程日下，午夜后仍作为下一个活动提示 |
 | 时区变化 | 每天有自己的偏移；Now 页面的时钟跟随当天 |
 | 手动标记完成 | 立即算作已完成；标记与行程数据分开保存 |
-| `leave_by` | 与开始时间分开显示并有自己的倒计时，最后 10 分钟内及过时后显示为橙色 |
-| 过去或未来的日期 | 显示 `TRIP COMPLETE` 或 `TRIP STARTS IN`；每一天仍可浏览 |
+| `leave_by` | 剩余 10 分钟或更少时，`Leave in` 变为橙色。到达最晚出发时间时显示 `Leave now`。Details 在 `Leave by` 一栏显示最晚出发时间 |
+| 过去或未来的日期 | 可在 Trip 列表中浏览行程的每一天 |
 
 状态在设备上计算：`upcoming`、`active` 和 `completed` 来自时钟，`completed` 也可来自手动标记，`cancelled`、`missed` 和 `changed` 来自数据。任何情况下都不会改写计划时间。
 
@@ -214,19 +214,19 @@ idf.py -p <PORT> flash monitor   # 保留已保存的设置和行程
 | 模拟时间 | 预期的 Now 页面 |
 | --- | --- |
 | `2026-12-01T09:00` | `36 days` / `until Hokkaido 2027` |
-| `2027-01-08T07:13` | `NEXT` Breakfast，`Starts in 47 min` |
+| `2027-01-08T07:13` | `NEXT` Breakfast，`08:00`，`Starts in 47 min` |
 | `2027-01-08T11:22` | `NOW` Otaru Canal，`10:30 - 12:00`，`Ends in 38 min` |
 | `2027-01-08T14:26` | `NEXT` Sakaimachi Street，`15:00`，`Starts in 34 min` |
 | `2027-01-10T09:24` | `NEXT` Toya → Hakodate，`10:17`，`Leave in 16 min` |
 | `2027-01-08T21:30` | `Today complete`，`Tomorrow 09:00 Check out` |
-| `2027-01-12T00:10` | `NOW` Bay area night walk，`Ends in 10 min` |
+| `2027-01-12T00:10` | `NOW` Bay area night walk，`23:15 - 00:20`，`Ends in 10 min` |
 | `2027-01-12T19:31` | `Trip complete` |
 
-然后重启设备，确认行程和手动标记仍在；并确认在关闭 `CONFIG_TRAVEL_SAMPLE_IF_EMPTY` 的固件上执行 `travel clear` 后重启会显示 `NO TRIP LOADED`。
+然后重启设备，确认行程和手动标记仍在。在关闭 `CONFIG_TRAVEL_SAMPLE_IF_EMPTY` 的固件上执行 `travel clear` 后重启，确认显示 `No trip loaded`。
 
 ## 已知限制
 
-- 时钟没有备用电池。断电后 Now 页面显示 `CLOCK NOT SET`，直到 Wi-Fi 同步过一次时间；各天和活动仍可浏览。深度睡眠不会丢失时钟。
+- 时钟没有备用电池。断电后 Now 页面显示 `Clock not set`，直到 Wi-Fi 同步过一次时间。各天和活动仍可浏览。深度睡眠不会丢失时钟。
 - 时区是按行程和按天设置的 UTC 偏移，不处理一天中途的夏令时切换。
 - 不会自动推断 `missed`：时间已过的活动算作已完成，除非数据另有说明。
 - 手动标记按位置保存，同步内容有变化的行程时会被清除。

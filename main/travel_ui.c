@@ -1,7 +1,6 @@
 // main/travel_ui.c - see travel_ui.h.
 #include "travel_ui.h"
 
-#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 

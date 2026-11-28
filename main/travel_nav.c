@@ -180,7 +180,6 @@ travel_nav_result_t travel_nav_key(travel_nav_t *nav, const travel_ctx_t *c, tra
             move(f, key == TRAVEL_KEY_UP ? -1 : 1, SCROLL_STEPS_MAX);
         }
         break;
-
     }
     return r;
 }

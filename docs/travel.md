@@ -21,10 +21,10 @@ When no Wi-Fi is saved, first-time Setup still opens first.
 | --- | --- |
 | Now | Local time and date in the status bar, then one of: `NOW` (activity in progress, time range, `Ends in`), `NEXT` (start time, `Leave in` / `Leave now` or `Starts in`), `Today complete`, `No plans today`, `<N> days` / `until <trip>`, `Trip complete`, `Clock not set`, or `No trip loaded` |
 | Menu | `Today`, `Tomorrow`, `Trip`, `Bookings` |
-| Today / Tomorrow / any day | That day's activities in time order. Finished ones are grey with a tick, the one in progress is green, cancelled ones are struck through, changed ones carry a warning sign |
-| Details | Actionable fields only: title, time range, status (when not upcoming), `Leave by`, `Where`, transport `Route` and `Service` (with platform), `Booking`, and `Notes` |
-| Trip | One row per day with its primary location, for example `JAN 9  Toyako` |
-| Bookings | Activities that carry a booking or reservation reference |
+| Today / Tomorrow / any day | Time and title in each row, with a coloured activity type bar. Finished activities are grey with a tick, active ones are green, cancelled and missed ones are struck through, and changed ones carry a warning sign |
+| Details | Title, time or `No fixed time`, and status when applicable. `Leave by` gives the latest time to leave. `Where` uses the location name or address. Transport can show `Route` and `Service` with the platform. `Booking` shows the booking or reservation reference. `Notes` appears when available |
+| Trip | One row per day with its date and primary location, for example `JAN 9  Toyako` |
+| Bookings | Date and title of each activity with a booking or reservation reference |
 
 | Where | `UP` | `DOWN` | `OK` click | `OK` hold | `UP` hold |
 | --- | --- | --- | --- | --- | --- |
@@ -97,7 +97,7 @@ itinerary and reads it; none of them writes into it:
 | --- | --- |
 | BLE sync | `travel_rx_*` collects the document in pieces from any transport; `travel_sync_trip` validates, saves, and reloads. A BLE service only has to call them |
 | Weather | Activities carry `latitude`, `longitude`, `city`, `location_name`, and a start instant |
-| Live transport | Activities carry `operator`, `service_name`, `service_number`, `origin`, `destination`, `platform`, scheduled times, and a reservation reference. Live data gets its own table keyed by activity; scheduled values are never overwritten, and Details already labels them `Scheduled` |
+| Live transport | Activities carry `operator`, `service_name`, `service_number`, `origin`, `destination`, `platform`, scheduled times, and a reservation reference. Live data would use a separate table keyed by activity so the original scheduled values stay available |
 | Currency | The trip carries `home_currency` and `destination_currency`; no currency is hard-coded in the UI |
 | Status from the phone | A record may carry `status`; `changed`, `cancelled`, and `missed` are already drawn |
 
@@ -173,20 +173,21 @@ stored as minutes from 00:00 of its day and converted with that day's UTC
 offset; the current instant comes in as UTC minutes. `travel_now()` in
 `main/travel_service.c` then decides:
 
-1. No trip gives `NO TRIP LOADED`; no clock gives `CLOCK NOT SET`.
+1. Without a trip, Now shows `No trip loaded`. With a trip but no clock,
+   it shows `Clock not set`.
 2. **In progress**: an activity whose start has passed and whose end has not.
    With overlaps the one that started last wins, then the one ending first. A
    `free_time` block is shown only when nothing else is running.
 3. **Next**: the earliest activity still to start, anywhere in the trip.
    Cancelled, missed, finished, and `free_time` entries are skipped.
-4. If the next activity belongs to today (or to an earlier day and runs past
-   midnight), the screen shows it: `Starts in` before the first activity of
-   the day, and `Free time` between two activities unless the next one is
-   transport or has a `leave_by` time.
-5. Otherwise the next activity is on a later day: `TODAY COMPLETE` when today
-   had activities, `TRIP STARTS IN` before the first one, `NO PLANS TODAY` on
-   an empty day in between.
-6. Nothing left gives `TRIP COMPLETE`.
+4. If the next activity belongs to today or to an earlier itinerary day after
+   midnight, Now shows it with one countdown. When `leave_by` is set, it shows
+   `Leave in` or `Leave now`. Otherwise it shows `Starts in`.
+5. If the next activity is on a later day, Now shows `Today complete` when
+   today had activities or `No plans today` on a rest day. Both show the next
+   activity's date, time if available, and title. Before the first activity,
+   Now shows the number of days and `until <trip>`.
+6. With no activity in progress or left to start, Now shows `Trip complete`.
 
 | Case | Behaviour |
 | --- | --- |
@@ -195,8 +196,8 @@ offset; the current instant comes in as UTC minutes. `travel_now()` in
 | Departs after midnight | Listed under its itinerary day and still announced as next after midnight |
 | Timezone change | Each day has its own offset; the clock on the Now screen follows the current day |
 | Marked done by hand | Counts as completed at once; the mark is stored apart from the trip data |
-| `leave_by` | Shown separately from the start time, with its own countdown, in orange in the last 10 minutes and after it has passed |
-| Dates in the past or future | `TRIP COMPLETE` or `TRIP STARTS IN`; every day stays browsable |
+| `leave_by` | `Leave in` turns orange with 10 minutes or less to go. At the leave-by time it changes to `Leave now`. Details shows the time under `Leave by` |
+| Dates in the past or future | The Trip list lets you browse every itinerary day |
 
 Status is calculated on the device: `upcoming`, `active`, and `completed` from
 the clock, `completed` also from a hand mark, and `cancelled`, `missed`, and
@@ -289,22 +290,22 @@ On the device, with the sample trip and `travel now`:
 | Simulated time | Expected Now screen |
 | --- | --- |
 | `2026-12-01T09:00` | `36 days` / `until Hokkaido 2027` |
-| `2027-01-08T07:13` | `NEXT` Breakfast, `Starts in 47 min` |
+| `2027-01-08T07:13` | `NEXT` Breakfast, `08:00`, `Starts in 47 min` |
 | `2027-01-08T11:22` | `NOW` Otaru Canal, `10:30 - 12:00`, `Ends in 38 min` |
 | `2027-01-08T14:26` | `NEXT` Sakaimachi Street, `15:00`, `Starts in 34 min` |
 | `2027-01-10T09:24` | `NEXT` Toya → Hakodate, `10:17`, `Leave in 16 min` |
 | `2027-01-08T21:30` | `Today complete`, `Tomorrow 09:00 Check out` |
-| `2027-01-12T00:10` | `NOW` Bay area night walk, `Ends in 10 min` |
+| `2027-01-12T00:10` | `NOW` Bay area night walk, `23:15 - 00:20`, `Ends in 10 min` |
 | `2027-01-12T19:31` | `Trip complete` |
 
 Then restart the device and check that the trip and a hand mark are still
 there, and that `travel clear` followed by a restart with
-`CONFIG_TRAVEL_SAMPLE_IF_EMPTY` disabled shows `NO TRIP LOADED`.
+`CONFIG_TRAVEL_SAMPLE_IF_EMPTY` disabled shows `No trip loaded`.
 
 ## Known limitations
 
 - The clock has no backup battery. After a power loss the Now screen shows
-  `CLOCK NOT SET` until Wi-Fi has synced the time once; the days and
+  `Clock not set` until Wi-Fi has synced the time once; the days and
   activities stay browsable. Deep sleep keeps the clock.
 - Timezones are UTC offsets per trip and per day. A daylight-saving change in
   the middle of a day is not modelled.

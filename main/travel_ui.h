@@ -1,5 +1,5 @@
 // main/travel_ui.h - FoloTravel screens (LVGL): Now, Menu, a day's list,
-// activity details, the trip's days, Saved Info, and Settings.
+// activity details, the trip's days, and Bookings.
 //
 // Rendering only. What to show comes from travel_service (the engine) and
 // travel_nav (which screen, which row); this file turns that into widgets.
